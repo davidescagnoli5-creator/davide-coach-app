@@ -243,7 +243,10 @@ async function init() {
 
 async function boot() {
   if (chan) { sb.removeChannel(chan); chan = null; }
-  prof = null; peers = []; cur = null; msgs = [];
+  /* r341: all'avvio boot() può girare due volte per la stessa persona (sessione + evento di accesso): la seconda non chiude la chat
+     che una notifica ha già aperto */
+  const again = !!me && bootFor === me.id; bootFor = me ? me.id : null;
+  prof = null; if (!again) { peers = []; cur = null; msgs = []; TH.clear(); }
   if (!me) { authFlow = true; landed = false; window.DC = { sb, me: null, prof: null };
     document.querySelectorAll('.dcSnap').forEach(x => x.remove()); document.querySelectorAll('.view[data-snap]').forEach(x => x.removeAttribute('data-snap')); delete document.body.dataset.snapRoute;
     dispatchEvent(new Event('dc-auth'));
@@ -253,7 +256,7 @@ async function boot() {
   let p = null; const who = me.id;
   // profilo dell'ultima visita: l'app parte subito con quello, il profilo aggiornato arriva in sottofondo
   const cached = window.SWR ? await window.SWR.get('prof:' + who) : null;
-  if (cached && me && me.id === who) { prof = cached; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); landDash(); }
+  if (cached && me && me.id === who) { prof = cached; window.DC = { sb, me, prof }; if (!peers.length) restorePeers(); /* r341: contatti già noti, la chat di una notifica si apre senza aspettare l'elenco */ dispatchEvent(new Event('dc-auth')); landDash(); }
   for (let i = 0; i < 4 && !p; i++) { const r = await sb.from('profiles').select('*').eq('id', who).maybeSingle(); p = r.data; if (!p && i === 1) { try { await sb.rpc('ensure_my_profile'); } catch (e) {} } if (!p) await new Promise(r => setTimeout(r, 600)); }
   if (!me || me.id !== who) return; // nel frattempo è cambiato utente: ci pensa l'altro boot
   if (!p) { if (cached) return; root.innerHTML = '<div class="c"><p>Profilo non trovato.</p><button class="btn" id="chOut">Esci</button></div>'; $('chOut').onclick = () => sb.auth.signOut(); return; }
@@ -267,8 +270,8 @@ async function boot() {
   else { prof = p; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
   landDash(); // login appena completato dal form in Messaggi (o link di accesso): Dashboard, mai restare su Messaggi
   // r175 istantaneo: ultimo elenco chat subito da cache per utente, aggiornamento in sottofondo senza svuotare
-  restorePeers();
-  render();
+  if (!peers.length || !cur) restorePeers();
+  render(!!(cur && $('chMs')));
   subscribe();
   markDelivered();
   loadPeers().then(() => { if (me && me.id === who) render(true); });
@@ -401,7 +404,7 @@ function sortPeers() { peers.sort((a, b) => (!!b.unread - !!a.unread) || (!!b.la
 function seedClientPeer() { if (prof && prof.role !== 'pro' && prof.pro_id && !peers.find(x => x.id === prof.pro_id)) peers = [{ id: prof.pro_id, name: 'Il tuo coach', unread: 0, last: null }]; }
 function restorePeers() { try { const o = JSON.parse(localStorage.getItem(peersKey()) || 'null'); if (o && Array.isArray(o.peers) && o.peers.length) { peers = o.peers; sortPeers(); peersState = 'ok'; peersAt = o.t || 0; } } catch (e) {} seedClientPeer(); }
 let peersPending=false;
-addEventListener('dc-rest-revalidated', e => { const t = e.detail && e.detail.table; if (t !== 'messages' || !prof) return; if (peersState === 'loading') { peersPending = true; return; } loadPeers().then(() => { if (location.hash === '#messaggi') render(true); badge(); }); });
+addEventListener('dc-rest-revalidated', e => { const t = e.detail && e.detail.table; if (t !== 'messages' || !prof) return; if (peersState === 'loading') { peersPending = true; return; } loadPeers().then(() => { if (location.hash === '#messaggi') { render(true); syncOpen(); } badge(); }); });
 async function loadPeers() {
   if (peersState === 'loading') return;
   peersState = 'loading';
@@ -483,17 +486,79 @@ const pair = () => prof.role === 'pro' ? { client_id: cur, pro_id: me.id } : { c
 
 const MSG_PAGE = 150; // AK perf: ultimi messaggi subito, storico a richiesta
 let msgOlderDone = false;
-async function loadMsgs() {
+/* r341 (Davide 27/12, «clicco la notifica e il messaggio non c'è»): perf.js rispondeva con la copia salvata della conversazione e,
+   quando arrivava quella vera, si ridisegnava solo l'elenco. Ora la chat aperta mostra subito gli ultimi messaggi visti (TH in memoria,
+   SWR sul dispositivo) e chiede SEMPRE al server quelli nuovi (id > -1 salta la cache di perf.js), aggiungendoli sotto gli occhi. */
+const TH = new Map(), TH_KEEP = 60;
+let thWait = null, thSlow = false, thErr = null, thRun = null, thOld = new Set(), bootFor = null;
+const thKey = id => 'chmsg:' + (me && me.id) + ':' + id;
+function thSave(id, L) { const k = L.filter(m => !m.pending && !String(m.id).startsWith('tmp')).slice(-TH_KEEP); TH.set(id, k); if (window.SWR && me) SWR.set(thKey(id), k); }
+/* messaggi della chat aperta, freschi dal server. Due richieste insieme per la stessa chat diventano una */
+function loadMsgs() {
+  if (!cur || !prof) return Promise.resolve();
+  if (thRun && thWait === cur) return thRun;
+  const p = loadMsgsNow(cur).finally(() => { if (thRun === p) thRun = null; });
+  return thRun = p;
+}
+async function loadMsgsNow(who) {
   const p = pair();
-  msgOlderDone = false;
-  const { data } = await sb.from('messages').select('*').eq('client_id', p.client_id).eq('pro_id', p.pro_id).order('created_at', { ascending: false }).limit(MSG_PAGE);
-  if (data) data.reverse();
-  const keep = msgs.filter(m => m.pending && m.client_id === p.client_id && m.pro_id === p.pro_id); // messaggi in invio: restano a schermo
-  msgs = (data || []).concat(keep);
-  const pe = peers.find(x => x.id === cur); if (pe) pe.unread = msgs.filter(m => m.sender !== me.id && !m.read_at && !m.pending).length;
+  thWait = who; thSlow = false; thErr = null; thOld = new Set(msgs.map(m => m.id));
+  const slow = setTimeout(() => { if (thWait === who && cur === who) { thSlow = true; render(true); } }, 500);
+  const ask = async ms => {
+    let q = sb.from('messages').select('*').eq('client_id', p.client_id).eq('pro_id', p.pro_id).gt('id', -1).order('created_at', { ascending: false }).limit(MSG_PAGE);
+    if (q.retry) q = q.retry(false); // le riprove le decide il ciclo qui sotto, senza le attese lunghe della libreria
+    if (q.abortSignal && window.AbortSignal && AbortSignal.timeout) q = q.abortSignal(AbortSignal.timeout(ms)); // tornando in primo piano la connessione vecchia può essere morta: si riprova presto
+    try { const r = await q; return r.error ? null : r.data; } catch (e) { return null; }
+  };
+  let data = null;
+  for (const ms of [6000, 20000]) { data = await ask(ms); if (data || cur !== who) break; if (navigator.onLine === false) break; await new Promise(r => setTimeout(r, 400)); }
+  if (data && !data.length && thOld.size && cur === who) data = await ask(20000); // un vuoto su una chat piena va confermato
+  clearTimeout(slow);
+  if (thWait === who) { thWait = null; thSlow = false; }
+  if (cur !== who) return; // nel frattempo si è aperta un'altra chat
+  if (!data) { thErr = who; return; } // niente rete: restano gli ultimi messaggi salvati, con «Riprova»
+  data.reverse();
+  const ids = new Set(data.map(m => m.id)), mine = m => m.client_id === p.client_id && m.pro_id === p.pro_id;
+  const keep = msgs.filter(m => mine(m) && !ids.has(m.id) && (m.pending || !thOld.has(m.id))); // in invio, o arrivati mentre si chiedeva
+  const older = data.length >= MSG_PAGE && msgs.some(m => ids.has(m.id)) ? msgs.filter(m => mine(m) && !m.pending && !ids.has(m.id) && m.created_at < data[0].created_at) : []; // storico già caricato: resta
+  if (!older.length) msgOlderDone = false;
+  msgs = older.concat(data, keep);
+  thSave(who, msgs);
+  const pe = peers.find(x => x.id === cur); if (pe) { pe.unread = msgs.filter(m => m.sender !== me.id && !m.read_at && !m.pending).length; const l = data[data.length - 1]; if (l && (!pe.last || String(pe.last.created_at || '') < l.created_at)) pe.last = l; }
   sortPeers(); badge();
   markRead();
 }
+/* apre una conversazione: subito con quello che c'è già, poi i messaggi nuovi appena arrivano */
+async function openThread(id) {
+  if (cur === id && !gCur && $('chMs')) { toEnd(); await loadMsgs(); if (cur === id) { render(true); toEnd(); } return; } // già aperta: niente ridisegno, il testo a metà resta
+  cur = id; gCur = null; gMsgs = []; keepU.delete(id); mobileList = false; msgOlderDone = false;
+  msgs = (TH.get(id) || []).slice(); render();
+  const load = loadMsgs();
+  if (!msgs.length && window.SWR) SWR.get(thKey(id)).then(L => { if (cur !== id || thWait !== id || msgs.some(m => !m.pending) || !Array.isArray(L) || !L.length) return; L.forEach(m => thOld.add(m.id)); msgs = L.concat(msgs); render(true); toEnd(); });
+  await load; if (cur === id) { render(true); toEnd(); }
+}
+const toEnd = () => { const go = () => { const m = $('chMs'); if (m && !rec) m.scrollTop = 1e9; }; go(); requestAnimationFrame(go); const m0 = $('chMs'); setTimeout(() => { const m = $('chMs'); if (m && m === m0 && m.scrollHeight - m.scrollTop - m.clientHeight < 400) go(); }, 400); };
+/* tornando nell'app (sblocco, notifica, rete di nuovo presente) il collegamento in tempo reale può aver perso dei messaggi */
+let wokeAt = 0;
+async function threadFresh() { const id = cur, sig = () => JSON.stringify(msgs) + thErr, a = sig(); await loadMsgs(); if (cur === id && (sig() !== a || document.querySelector('#chMs .ch-upd'))) render(true); }
+function wake() {
+  if (!prof || !me || document.hidden || Date.now() - wokeAt < 1500) return; wokeAt = Date.now();
+  if (visible() && cur) threadFresh();
+  else if (visible() && gCur) groupFresh();
+  if (Date.now() - peersAt > 15000) loadPeers().then(() => render(true));
+}
+document.addEventListener('visibilitychange', wake); addEventListener('online', () => { wokeAt = 0; wake(); }); addEventListener('focus', wake); addEventListener('pageshow', wake);
+/* se l'elenco conosce un messaggio più nuovo di quelli a schermo, la conversazione aperta si aggiorna */
+function syncOpen() {
+  const pe = visible() && cur && thWait !== cur && peers.find(x => x.id === cur), l = pe && pe.last; if (!l || !l.id || String(l.id).startsWith('tmp') || msgById(l.id)) return;
+  const end = msgs.filter(m => !m.pending).pop(); if (end && end.created_at >= l.created_at) return;
+  threadFresh();
+}
+async function groupFresh() {
+  const g = gCur, sig = () => JSON.stringify([gMsgs, gReacts]), a = sig(); await loadGroupMsgs();
+  if (gCur === g && sig() !== a && !($('gMic') && $('gMic')._mr)) renderGroup();
+}
+addEventListener('dc-rest-revalidated', e => { if (prof && gCur && location.hash === '#messaggi' && e.detail && e.detail.table === 'com_posts') groupFresh(); });
 /* AK perf: carica i messaggi più vecchi della finestra corrente (paginazione) */
 async function loadOlderMsgs() {
   if (msgOlderDone || !msgs.length) return 0;
@@ -517,7 +582,7 @@ async function markRead() {
   const now = new Date().toISOString();
   msgs.forEach(m => { if (ids.includes(m.id)) m.read_at = now; });
   const pe = peers.find(x => x.id === cur); if (pe) pe.unread = 0; sortPeers(); savePeers(); badge(); if ($('chLi')) refreshList();
-  const who = cur;
+  const who = cur; thSave(who, msgs);
   await sb.from('messages').update({ read_at: now }).in('id', ids);
   badge();
   dispatchEvent(new CustomEvent('dc-chat-read', { detail: { cid: who, at: now } })); // finestre flottanti (fchat.js)
@@ -525,6 +590,7 @@ async function markRead() {
 // letti da una finestra flottante (fchat.js): numeri e "letto" allineati anche qui
 addEventListener('dc-fchat-read', e => { const d = e.detail || {}; if (!prof || prof.role !== 'pro' || !d.cid) return; const ids = new Set(d.ids || []); msgs.forEach(m => { if (ids.has(m.id) && !m.read_at) m.read_at = d.at; }); const pe = peers.find(x => x.id === d.cid); if (pe && pe.unread) { pe.unread = Math.max(0, pe.unread - ids.size); sortPeers(); savePeers(); badge(); if ($('chLi')) refreshList(); } });
 
+let subOnce = null;
 function subscribe() {
   const col = prof.role === 'pro' ? 'pro_id' : 'client_id';
   /* r200: boot() può girare due volte di fila (sessione + evento di accesso): un secondo .on() sullo stesso canale già
@@ -534,6 +600,7 @@ function subscribe() {
     const other = prof.role === 'pro' ? m.client_id : m.pro_id;
     if (prof.role === 'pro' && !peers.find(p => p.id === other)) await loadPeers();
     const pe = peers.find(p => p.id === other);
+    { const c = TH.get(other); if (c && !c.find(x => x.id === m.id)) thSave(other, c.concat(m)); }
     if (pe) { pe.last = m; if (m.sender !== me.id && !(other === cur && visible() && !keepU.has(other))) pe.unread = (pe.unread || 0) + 1; }
     if (m.sender !== me.id) try { dispatchEvent(new CustomEvent('dc-msg-in', { detail: { id: m.id } })); } catch (e) {} // pop-up del cliente (coachpop.js)
     if (m.sender !== me.id && !m.delivered_at) { m.delivered_at = new Date().toISOString(); markDelivered([m.id]); }
@@ -548,7 +615,7 @@ function subscribe() {
     const changed = lc || x.transcript !== m.transcript || x.read_at !== m.read_at || x.delivered_at !== m.delivered_at; Object.assign(x, m); if (changed) render(true);
   }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, ({ old: o }) => {
     if (o && o.id && msgById(o.id)) dropMsg(o.id);
-  }).subscribe();
+  }).subscribe(st => { if (st !== 'SUBSCRIBED') return; if (subOnce === me.id) { wokeAt = 0; wake(); } subOnce = me.id; }); // tempo reale ricollegato: recupero quello che è arrivato nel mezzo
 }
 
 const visible = () => location.hash === '#messaggi' && !document.hidden;
@@ -569,9 +636,11 @@ function setSearch(on) {
   if (on) { if (inp) { ms.scrollTop = 0; inp.focus(); } else if (b) { b.textContent = 'Pochi messaggi: niente da cercare'; setTimeout(() => { if ($('chSr')) $('chSr').textContent = 'Cerca nei messaggi'; setSearch(false); }, 2200); } }
   else if (inp && inp.value) { inp.value = ''; inp.dispatchEvent(new Event('input')); } // chiudendo la ricerca tornano visibili tutti i messaggi
 }
+// conversazione chiesta da una notifica appena toccata (theme.js la lascia in nlGo, notiflink.js conclude)
+const nlChat = () => { try { const o = JSON.parse(sessionStorage.getItem('nlGo') || 'null'), m = o && Date.now() - (o.t || 0) < 10000 && /^chat-([0-9a-f-]{36})$/i.exec(o.n || ''); return m ? m[1] : ''; } catch (e) { return ''; } };
 let keepCur = false; // true solo quando la chat viene aperta da un altro punto dell'app (chatOpen)
 addEventListener('dc-chat-list',()=>{cur=null;msgs=[];gCur=null;gMsgs=[];mobileList=true;render();});
-addEventListener('hashchange', () => { if (location.hash === '#messaggi') { if (keepCur) keepCur = false; else if ((cur || gCur) && prof) { cur = null; msgs = []; gCur = null; gMsgs = []; render(); }
+addEventListener('hashchange', () => { if (location.hash === '#messaggi') { const to = nlChat(); if (to && prof && !keepCur) window.chatOpen(to); /* r341: tocco su una notifica, dritti alla chat senza passare dall'elenco */ else if (keepCur) keepCur = false; else if ((cur || gCur) && prof) { cur = null; msgs = []; gCur = null; gMsgs = []; render(); }
   // r161: entrando in Messaggi, se i contatti non sono mai arrivati (o sono vecchi) ricaricali:
   // prima un primo carico fallito lasciava l'elenco vuoto per sempre. Non segna nulla come letto.
   if (prof && (peersState !== 'ok' || !peers.length || Date.now() - peersAt > 15000)) loadPeers().then(() => { if (location.hash === '#messaggi') render(true); });
@@ -616,7 +685,8 @@ const camKey = id => 'm:' + (id || cur);
 const camBub = key => window.VIDCAM ? VIDCAM.bubbles(key, (h, j) => `<div class="ch-m out">${h}<small>${tm(j.at)}</small></div>`) : '';
 function msgsHtml() {
   const going = camBub(camKey());
-  if (!msgs.length && !going) { const p=peers.find(x=>x.id===cur); if(cur&&p&&(p.last||p.preview||p.unread)) return '<div class="ch-empty">Carico i messaggi…</div>'; return `<div class="ch-empty">${prof.role === 'pro' ? 'Nessun messaggio ancora. Scrivi tu per primo.' : 'Scrivi al tuo coach: domande sul piano, dubbi, come ti senti. Ti risponde qui.'}</div>`; }
+  const note = thErr === cur && cur ? '<div class="ch-empty ch-upd" role="status">Non riesco a scaricare i messaggi nuovi. <button type="button" class="chip" data-thretry="1">Riprova</button></div>' : thSlow && thWait === cur && msgs.length ? '<div class="ch-empty ch-upd" role="status">Cerco messaggi nuovi…</div>' : '';
+  if (!msgs.length && !going) { if (note) return note; if (thWait === cur && cur) return '<div class="ch-empty">Carico i messaggi…</div>'; const p=peers.find(x=>x.id===cur); if(cur&&p&&(p.last||p.preview||p.unread)) return '<div class="ch-empty">Carico i messaggi…</div>'; return `<div class="ch-empty">${prof.role === 'pro' ? 'Nessun messaggio ancora. Scrivi tu per primo.' : 'Scrivi al tuo coach: domande sul piano, dubbi, come ti senti. Ti risponde qui.'}</div>`; }
   let last = '', h = '', lastK = '';
   msgs.forEach(m => { const d = dy(m.created_at); if (d !== last) { h += `<div class="ch-day">${d}</div>`; last = d; lastK = ''; }
     const out = m.sender === me.id, k = senderKind(m);
@@ -625,7 +695,7 @@ function msgsHtml() {
     const txOpen = OPEN[m.id] != null ? OPEN[m.id] : (m.sender !== m.client_id); // il testo di accompagnamento dei vocali del coach si vede subito
     const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${barW(m)}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? durOf(m) - PLAY.pos : m.duration)}</span><button type="button" class="ch-stop" data-stop="${m.id}" aria-label="Ferma l'ascolto" title="Ferma" ${PLAY.id === m.id && (PLAY.on || PLAY.pos) ? '' : 'hidden'}>${IC.stop}</button><button type="button" class="ch-sp" data-speed="1">${String(SPEED).replace('.', ',')}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : (window.MSGLINK && MSGLINK.quote ? MSGLINK.quote(m) : '') + bmd(m.body) + (window.MSGLINK ? MSGLINK.html(m) : ''); // r223: tasto «Apri» su ciò che il messaggio annuncia (msglink.js)
     h += `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out ? tickHtml(m) : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
-  return h + going;
+  return h + going + note;
 }
 
 const GU={}; // indirizzi dei media di gruppo già pronti
@@ -669,11 +739,16 @@ async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCu
 }
 function wireListClicks(box){ const L=$('chL'); if(!L||L._gw)return; L._gw=1; L.addEventListener('click',async e=>{const gb=e.target.closest('[data-gp]');if(gb){gCur=GROUPS.find(x=>x.key===gb.dataset.gp)||null;gMarkSeen(gCur);cur=null;gMsgs=[];render();await loadGroupMsgs();render();return;}
  const b=e.target.closest('[data-p]');if(b){gCur=null;}}); }
+let hdFor = null, hdNm = '';
 function render(soft) {
   if (!prof) return;
   badge();
   const peer = peers.find(p => p.id === cur); if(gCur){renderGroup();return;}
   if (soft && !$('chMs') && $('chL') && !cur) { refreshList(); return; }
+  const nmNow = peer ? (peer.name || '') + '|' + avUrl(peer, false) : '';
+  if (soft && $('chMs') && $('chL') && peer && hdFor === cur && hdNm !== nmNow && !rec && !(window.VIDCAM && VIDCAM.busy($('chMs'), () => render(true)))) { // nome e foto arrivati dopo: si ridisegna la testata tenendo il testo scritto
+    const t = $('chT'), v = t ? t.value : '', f = document.activeElement === t; render(); const t2 = $('chT'); if (t2 && v) { t2.value = v; t2.dispatchEvent(new Event('input')); } if (t2 && f) t2.focus({ preventScroll: true }); return;
+  }
   if (soft && $('chMs') && $('chL')) {
     const ms = $('chMs'), atEnd = ms.scrollHeight - ms.scrollTop - ms.clientHeight < 80;
     if (window.VIDCAM && VIDCAM.busy(ms, () => render(true))) return; // video a schermo intero: aspetto che si esca
@@ -682,6 +757,7 @@ function render(soft) {
     refreshList();
     return;
   }
+  hdFor = cur; hdNm = nmNow;
   const link = prof.code ? `${location.origin}/?coach=${prof.code}` : '';
   let body;
   if (prof.role === 'client' && !prof.pro_id) {
@@ -707,7 +783,7 @@ function render(soft) {
     if (e.target.closest('[data-retry-peers]')) { loadPeers().then(() => render(true)); return; }
     const f = e.target.closest('[data-flt]'); if (f) { FLT = f.dataset.flt; try { localStorage.setItem('chFlt', FLT); } catch (x) {} refreshList(); return; }
     if (e.target.closest('[data-rr]')) { rrDialog(); return; }
-    const b = e.target.closest('[data-p]'); if (!b) return; if (LP.fired) { LP.fired = false; return; } cur = b.dataset.p; keepU.delete(cur); const _pe = peers.find(x => x.id === cur); if (_pe) _pe.unread = 0; sortPeers(); savePeers(); badge(); msgs = []; render(); await loadMsgs(); render(); }; }
+    const b = e.target.closest('[data-p]'); if (!b) return; if (LP.fired) { LP.fired = false; return; } cur = b.dataset.p; keepU.delete(cur); const _pe = peers.find(x => x.id === cur); if (_pe) _pe.unread = 0; sortPeers(); savePeers(); badge(); const id = cur; cur = null; await openThread(id); }; }
   wireListClicks(); if ($('chBk')) $('chBk').onclick = () => { cur = null; render(); };
   if ($('chW') && $('chMs') && matchMedia('(max-width:900px)').matches && location.hash === '#messaggi' && cur && seenTh !== cur) { seenTh = cur; requestAnimationFrame(() => { const w = $('chW'); if (!w) return; const r = w.getBoundingClientRect(); const top = 62 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0); if (r.bottom > innerHeight || r.top < top - 8) scrollBy(0, r.top - top); }); } // #12: sotto Cerca e profilo fissi in alto a destra
   if ($('chMs')) { $('chMs').scrollTop = 1e9; requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m && !rec) m.scrollTop = 1e9; }, 400); requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }, 400); $('chMs').onclick = msClick; hydrateFiles(); }
@@ -719,7 +795,7 @@ function render(soft) {
   if ($('chFl')) $('chFl').onclick = () => { if (!window.FCHAT || !cur) return; const p = peers.find(x => x.id === cur); FCHAT.open(cur, p && p.name); };
   if ($('chPlan')) $('chPlan').onclick = () => planEditor();
   if ($('chSupp')) $('chSupp').onclick = () => window.suppEditor && window.suppEditor(cur, (peers.find(p => p.id === cur) || {}).name);
-  if ($('chJ')) $('chJ').onsubmit = async e => { e.preventDefault(); const { error } = await sb.rpc('join_coach', { code_in: $('chJC').value }); if (error) { $('chJE').textContent = /Codice/.test(error.message) ? 'Codice non valido.' : error.message; return; } try { localStorage.setItem('coachCode', $('chJC').value.toUpperCase()); } catch (x) {} boot(); };
+  if ($('chJ')) $('chJ').onsubmit = async e => { e.preventDefault(); const { error } = await sb.rpc('join_coach', { code_in: $('chJC').value }); if (error) { $('chJE').textContent = /Codice/.test(error.message) ? 'Codice non valido.' : error.message; return; } try { localStorage.setItem('coachCode', $('chJC').value.toUpperCase()); } catch (x) {} bootFor = null; boot(); };
   if ($('chS')) {
     const t = $('chT');
     t.oninput = () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 140) + 'px'; };
@@ -883,6 +959,7 @@ async function playMsg(id, at) {
   try { await PLAY.a.play(); } catch (e) { if (e && e.name === 'NotSupportedError') PLAY.a.dispatchEvent(new Event('error')); else if (e && e.name === 'NotAllowedError') chToast('Vocale pronto: tocca di nuovo ▶ per ascoltarlo.'); }
 }
 async function msClick(e) {
+  if (e.target.closest('[data-thretry]')) { const id = cur; thErr = null; render(true); loadMsgs().then(() => { if (cur === id) render(true); }); return; }
   const b = e.target.closest('[data-play],[data-stop],[data-seek],[data-speed],[data-tx],[data-del],[data-unr]'); if (!b) return;
   if (b.dataset.stop) { PLAY.a.pause(); try { PLAY.a.currentTime = 0; } catch (x) {} PLAY.pos = 0; PLAY.on = false; paintPlayer(); return; }
   if (b.dataset.unr) { if (msgById(b.dataset.unr) && msgById(b.dataset.unr).read_at) markUnread(b.dataset.unr); return; }
@@ -922,6 +999,7 @@ async function delMsg(id) {
 function dropMsg(id) {
   msgs = msgs.filter(x => String(x.id) !== String(id));
   peers.forEach(p => { if (p.last && String(p.last.id) === String(id)) p.last = p.id === cur ? msgs[msgs.length - 1] : null; });
+  if (cur) thSave(cur, msgs);
   render(true);
 }
 async function aiDraft() {
@@ -1063,7 +1141,19 @@ window.mealEditor = (id, name) => planEditor(id, name);
 // apre la conversazione con un cliente da altre sezioni del coach
 window.chatIsOpen = () => visible() && !!cur;
 /* r325: anche il cliente entra direttamente nella conversazione col suo coach (pop-up del messaggio, notifica), non nella lista */
-window.chatOpen = async id => { if (prof && prof.role === 'client' && id && id === prof.pro_id) { if (location.hash !== '#messaggi') { keepCur = true; location.hash = '#messaggi'; } seedClientPeer(); cur = id; gCur = null; gMsgs = []; keepU.delete(id); mobileList = false; msgs = []; render(); await loadMsgs(); render(); return; } if (location.hash !== '#messaggi') { keepCur = true; location.hash = '#messaggi'; } if (!prof || prof.role !== 'pro' || !id) return; if (!peers.find(p => p.id === id)) await loadPeers(); cur = id; keepU.delete(id); mobileList = false; msgs = []; render(); await loadMsgs(); render(); };
+window.chatCached = id => (TH.get(id) || []).slice();
+window.chatOpen = async id => {
+  if (location.hash !== '#messaggi') { keepCur = true; location.hash = '#messaggi'; }
+  if (!id) return;
+  for (const t0 = Date.now(); (!prof || !me) && Date.now() - t0 < 12000;) await new Promise(r => setTimeout(r, 40));
+  if (!prof || (prof.role === 'client' ? id !== prof.pro_id : prof.role !== 'pro')) return;
+  if (prof.role === 'client') seedClientPeer();
+  else if (!peers.find(p => p.id === id)) { // contatto non ancora in elenco (cliente nuovo, prima apertura): la chat si apre lo stesso, nome e foto arrivano dopo
+    if (!peers.length) restorePeers();
+    if (!peers.find(p => p.id === id)) { peers.push({ id, name: '…', unread: 0, last: null }); loadPeers().then(() => { if (cur === id) render(!!peers.find(p => p.id === id)); }); }
+  }
+  await openThread(id);
+};
 async function planEditor(cid, cname) {
   cid = cid || cur; const peer = peers.find(p => p.id === cid) || (cid && { id: cid, name: cname }); if (!peer) return;
   if (window.PLANS && PLANS.mealEditor) return PLANS.mealEditor(cid, peer.name || cname); // editor unico dei piani (plans.js)
@@ -1235,7 +1325,7 @@ async function peek(pid) {
   // il rilascio del dito che ha aperto l'anteprima non deve chiuderla né premere un pulsante
   let armed = false; o.addEventListener('pointerdown', () => { armed = true; });
   o.addEventListener('click', e => { if (!armed) return; const b = e.target.closest('[data-pv]'); if (e.target === o || (b && b.dataset.pv === 'x')) return close();
-    if (b && b.dataset.pv === 'open') { close(); cur = pid; keepU.delete(cur); msgs = []; render(); loadMsgs().then(() => render()); } });
+    if (b && b.dataset.pv === 'open') { close(); cur = null; openThread(pid); } });
   const c = prof.role === 'pro' ? { client_id: pid, pro_id: me.id } : { client_id: me.id, pro_id: pid };
   const { data, error } = await sb.from('messages').select('*').eq('client_id', c.client_id).eq('pro_id', c.pro_id).order('created_at', { ascending: false }).limit(12);
   const B = o.querySelector('.ch-pvB'); if (!B) return;

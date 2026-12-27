@@ -16,7 +16,7 @@
   const KEY = 'nlGo';
   const dc = () => window.DC || {};
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const ready = async (ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const D = dc(); if (D.sb && D.me && D.prof) return D; await sleep(150); } return null; };
+  const ready = async (ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const D = dc(); if (D.sb && D.me && D.prof) return D; await sleep(40); } return null; };
   const fnReady = async (f, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { const v = f(); if (v) return v; } catch (e) {} await sleep(150); } return null; };
   const one = async (t, cols, id) => { try { const r = await dc().sb.from(t).select(cols).eq('id', id).maybeSingle(); return r && r.data || null; } catch (e) { return null; } };
   const go = h => { if (location.hash !== '#' + h) location.hash = '#' + h; };
@@ -95,7 +95,7 @@
     try { o = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) {}
     if (!o) return; if (Date.now() - (o.t || 0) > 120000) { try { sessionStorage.removeItem(KEY); } catch (e) {} return; }
     busy = true; last = Object.assign({}, o, { at: Date.now() }); try { sessionStorage.removeItem(KEY); } catch (e) {}
-    try { await run(o); } catch (e) {} finally { busy = false; }
+    try { await run(o); } catch (e) {} finally { busy = false; try { if (sessionStorage.getItem(KEY)) setTimeout(check, 0); } catch (e) {} } /* r341: seconda notifica toccata mentre si apriva la prima */
   }
   addEventListener('dc-nlink', check);
   addEventListener('dc-auth', () => setTimeout(check, 50));

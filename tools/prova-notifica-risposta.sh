@@ -13,7 +13,7 @@ pulisci() { adb shell cmd statusbar collapse; adb shell service call notificatio
 chiusa() { adb shell input keyevent HOME; sleep 2; adb shell am kill $P; sleep 2; }
 davanti() { adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | grep -q $P; }
 # manda kind tag tok titolo testo
-manda() { local F='["41,2 km: grande Mario!","Bella tosta: oggi bevi di più e cena completa","Come erano le gambe?"]' W="Mario Prova"; [ $1 = msg ] && F='["Sì, va bene","Meglio di no","Ti rispondo stasera"]' W="Luca Coach"; adb shell "am broadcast -n $P/com.google.firebase.iid.FirebaseInstanceIdReceiver -a com.google.android.c2dm.intent.RECEIVE --es from 1 --es google.message_id 'm$RANDOM' --es mq 1 --es kind $1 --es tag $2 --es tok $3 --es title '$4' --es message '$5' --es who '$W' --es badge 1 --es channelId default --es url '/#messaggi' --es body '{\"url\":\"/#messaggi\"}' --es emo '[\"👍\",\"💪\",\"🔥\",\"👏\",\"❤️\"]' --es fra '$F' --es msgs '${6:-[]}'" >/dev/null; }
+manda() { local F='["41,2 km: grande Mario!","Bella tosta: oggi bevi di più e cena completa","Come erano le gambe?"]' W="Mario Prova"; [ $1 = msg ] && F='["Sì, va bene","Meglio di no","Ti rispondo stasera"]' W="Luca Coach"; adb shell "am broadcast -n $P/com.google.firebase.iid.FirebaseInstanceIdReceiver -a com.google.android.c2dm.intent.RECEIVE --es from 1 --es google.message_id 'm$RANDOM' --es mq 1 --es kind $1 --es tag $2 --es tok $3 --es title '$4' --es message '$5' --es who '$W' --es badge 1 --es channelId default --es url '/#messaggi?n=chat-00000000-0000-4000-8000-000000000102' --es body '{\"url\":\"/#messaggi?n=chat-00000000-0000-4000-8000-000000000102\"}' --es emo '[\"👍\",\"💪\",\"🔥\",\"👏\",\"❤️\"]' --es fra '$F' --es msgs '${6:-[]}'" >/dev/null; }
 T=00000000-0000-4000-8000-00000000000
 adb shell input keyevent HOME; chiusa; ok '! adb shell pidof $P >/dev/null' "app chiusa"
 manda msg c1 ${T}1 'Luca Coach · 2 nuovi messaggi' 'Domani spostiamo la seduta?' '[{"t":"Ciao! Bella settimana, avanti così.","at":"2026-12-25T10:00:00+00:00"},{"t":"Domani spostiamo la seduta?","at":"2026-12-25T10:01:00+00:00"}]'
@@ -39,5 +39,11 @@ pulisci; manda msg c2 dead0000-0000-4000-8000-000000000005 'Mario Prova · 1 nuo
 ok 'grep -q "Riprova" prova/r5.txt && grep -q "Non inviato" prova/r5.txt' "se non parte lo dice e offre Riprova"
 pulisci; manda msg c3 ${T}6 'Mario Prova · 1 nuovo messaggio' 'Ciao'; sleep 5; apri; tocca "Segna letto"; sleep 5; ok 'grep "${T}6" $L | grep -q "\"p_read\": true"' "Segna letto: arriva al server"
 pulisci; manda msg c4 ${T}7 'Mario Prova · 1 nuovo messaggio' 'Apri qui'; sleep 5; apri; tocca "Apri qui"; sleep 15; ok davanti "il tocco normale apre l'app"
+# app chiusa (Davide 27/12): il tocco fa partire la pagina già sulla chat, senza attese fisse; riaprendo dall'icona non si torna lì
+chiusa; adb shell am force-stop $P; adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 12; pulisci; chiusa; adb logcat -c
+manda msg c5 ${T}8 'Mario Prova · 1 nuovo messaggio' 'Tocca da chiusa'; sleep 5; apri; tocca "Tocca da chiusa"; sleep 12; foto r8-da-chiusa
+ok davanti "ad app chiusa il tocco apre l'app"; ok '[ $(adb logcat -d | grep -c "\[notifica\] avvio su messaggi") = 1 ]' "e la pagina parte già sulla chat"
+adb shell input keyevent HOME; sleep 2; adb shell am kill $P; sleep 3; adb logcat -c; adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 12
+ok '! adb logcat -d | grep -q "\[notifica\] avvio"' "riaprendo dall'icona l'app parte normale"
 adb logcat -d | grep -iE "AndroidRuntime|FATAL|Notifx" | tail -60 > prova/log-risposta.txt; ok '! grep -q "FATAL EXCEPTION" prova/log-risposta.txt' "nessuna chiusura improvvisa"
 sed 's/^/   /' $L; [ $bad = 0 ] && echo "TUTTO OK" || cat prova/log-risposta.txt; exit $bad

@@ -347,13 +347,22 @@
     const k = cur ? n0 : past ? g.weeks - 1 : 0, ph = g.cyc && g.cyc.meso ? g.cyc.meso : null;
     const d0 = g.start ? addD(g.start, k * 7) : '', d1 = d0 ? addD(d0, 6) : '';
     const sn = w => window.PNAME ? PNAME.sess(w, g.W) : w.name;
-    const doneW = w => (opts.logs || []).some(l => l.workout_id === w.id && (!d0 || (String(l.done_at || '').slice(0, 10) >= d0 && String(l.done_at || '').slice(0, 10) <= d1)));
+    /* r340 (Alessio 27/12): a programma concluso una seduta rifatta oggi risultava «da fare», perché contavano solo i giorni dell'ultima settimana prevista.
+       Ora conta anche tutto quello registrato dopo la fine, con la data dell'ultima volta. Il giorno è quello di chi si allena, non quello di Londra. */
+    const dl = l => { const x = new Date(l.done_at); return isNaN(x) ? '' : x.toLocaleDateString('sv-SE'); };
+    // pezzi della stessa seduta importata da Coach Plus: «Upper 1», «Upper 1 (sett. 3)», «Upper 1 (sett. 4-6)»
+    const sb0 = w => String(sn(w)).replace(/\s*\(sett\.[^)]*\)\s*$/i, '').replace(/\.$/, '').trim(), sib = w => g.off ? g.W.filter(x => sb0(x) === sb0(w)).map(x => x.id) : [w.id];
+    const lastW = w => { const ids = past ? sib(w) : [w.id]; return (opts.logs || []).filter(l => ids.includes(l.workout_id) && l.done_at).map(dl).sort().pop() || ''; };
+    const doneW = w => past ? !!lastW(w) && (!d0 || lastW(w) >= d0) : (opts.logs || []).some(l => l.workout_id === w.id && (!d0 || (dl(l) >= d0 && dl(l) <= d1)));
     const full = w => (w.items || []).length > 0, some = g.W.some(full);
     // programma Coach Plus concluso: si vedono tutte le sue sedute; i giorni senza esercizi («Libero») non sono allenamenti da fare
-    const W = g.off ? g.W.filter(w => (past || gOn(g, w, k)) && (full(w) || !some)) : g.W.filter(w => gOn(g, w, k));
+    // e di ogni seduta solo l'ultima versione (le altre restano in «Tutte le settimane del programma»)
+    const end = w => g.off[w.id] + Math.max(1, w.weeks || 1), newest = w => !g.W.some(x => x !== w && full(x) && sb0(x) === sb0(w) && end(x) > end(w));
+    const W = g.off ? g.W.filter(w => (past ? newest(w) : gOn(g, w, k)) && (full(w) || !some)) : g.W.filter(w => gOn(g, w, k));
+    const nm = w => g.off && W.filter(x => sb0(x) === sb0(w)).length === 1 ? sb0(w) : sn(w);
     const nx = cur ? W.find(w => !doneW(w)) : (n0 < 0 ? W[0] : null);
-    const ses = W.map(w => { const j = g.W.indexOf(w), ok = (cur || past) && doneW(w), lk = gLk(g, w, k), its = (w.items || []).map(i => opts.exName(window.EXSWAP && w.weeks > 1 ? EXSWAP.at(i, lk) : i.ex));
-      return `<button type="button" class="cyS cyNs${ok ? ' ok' : ''}${w === nx ? ' nx' : ''}" data-ow="${w.id}" data-ok="${lk}"><span class="lt">${ok ? '✓' : String.fromCharCode(65 + j)}</span><span class="g"><b>${esc(sn(w))}</b><small>${its.length ? its.length + (its.length === 1 ? ' esercizio' : ' esercizi') + ' · ' + esc(its.slice(0, 3).join(', ')) + (its.length > 3 ? '…' : '') : 'Il coach sta preparando gli esercizi'}</small></span><span class="cyGo">${ok ? 'Fatto' : w === nx ? 'Da fare ›' : 'Apri ›'}</span></button>`; }).join('');
+    const ses = W.map(w => { const j = (g.off ? W : g.W).indexOf(w), ok = (cur || past) && doneW(w), lk = gLk(g, w, k), its = (w.items || []).map(i => opts.exName(window.EXSWAP && w.weeks > 1 ? EXSWAP.at(i, lk) : i.ex));
+      return `<button type="button" class="cyS cyNs${ok ? ' ok' : ''}${w === nx ? ' nx' : ''}" data-ow="${w.id}" data-ok="${lk}"><span class="lt">${ok ? '✓' : String.fromCharCode(65 + j)}</span><span class="g"><b>${esc(nm(w))}</b><small>${past && lastW(w) ? 'Ultima volta ' + fD(lastW(w)) + ' · ' : ''}${its.length ? its.length + (its.length === 1 ? ' esercizio' : ' esercizi') + ' · ' + esc(its.slice(0, 3).join(', ')) + (its.length > 3 ? '…' : '') : 'Il coach sta preparando gli esercizi'}</small></span><span class="cyGo">${ok ? 'Fatto' : w === nx ? 'Da fare ›' : 'Apri ›'}</span></button>`; }).join('');
     const sub = cur ? `Settimana ${k + 1}${g.weeks > 1 ? ' di ' + g.weeks : ''}${d0 ? ' · ' + fD(d0) + ' – ' + fD(d1) : ''}` : n0 < 0 ? (g.start ? 'Inizia ' + fD(g.start) : 'Prossimo programma') : `Programma concluso${g.start ? ' il ' + fD(addD(g.start, g.weeks * 7 - 1)) : ''}: aspetta il prossimo dal coach`;
     const oth = g.weeks > 1 ? `<details class="cyOth" data-st="${esc('o' + g.key)}"${st['o' + g.key] ? ' open' : ''}><summary data-noic>📅 Tutte le settimane del programma <small>${g.weeks} settimane</small></summary><div class="in">${st['o' + g.key] ? [...Array(g.weeks).keys()].map(q => microH(g, q, cur, n0, opts, st)).join('') : '<p class="note" data-lazy>Apri per caricare le settimane.</p>'}</div></details>` : '';
     const oKey = 'm' + g.key, isO = st[oKey] !== false;
