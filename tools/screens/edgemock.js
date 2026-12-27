@@ -17,6 +17,6 @@ exports.load = (file, DB, o = {}) => {
   const F = async (u, q) => { if (/oauth2/.test(u)) return new Response('{"access_token":"x","expires_in":3000}'); if (/fcm\.googleapis/.test(u)) { const m = JSON.parse(q.body).message; sent.push({ to: m.token, fcm: m, size: q.body.length }); return new Response('{}'); } return new Response('{}'); };
   const cry = { subtle: { importKey: async () => 1, sign: async () => new ArrayBuffer(4) }, randomUUID: () => require('crypto').randomUUID() };
   if (o.signals) new Function(fs.readFileSync(path.join(__dirname, '../../supabase/functions/notify/signals.js'), 'utf8')).call(globalThis);
-  new Function('createClient', 'webpush', 'Deno', 'fetch', 'crypto', js)(() => ({ from, auth: {} }), web, { env: { get: k => /^VAPID/.test(k) ? 'x' : 'http://x' }, serve: h => { handler = h; } }, F, cry);
+  new Function('createClient', 'webpush', 'Deno', 'fetch', 'crypto', js)(() => ({ from, auth: {}, rpc: async (n, a) => o.rpc && o.rpc[n] ? o.rpc[n](a) : { data: null, error: { message: 'function does not exist' } } }), web, { env: { get: k => /^VAPID/.test(k) ? 'x' : 'http://x' }, serve: h => { handler = h; } }, F, cry);
   return { sent, call: async (body, headers) => (await handler(new Request('http://x', { method: 'POST', headers: headers || {}, body: JSON.stringify(body) }))).json() };
 };
