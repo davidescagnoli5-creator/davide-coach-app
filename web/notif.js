@@ -131,7 +131,7 @@
     return '';
   }
   let ntFilter = 'all';
-  const fmtDT = d => d ? new Date(d).toLocaleString('it-IT', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  const fmtDT = d => d ? new Date(d).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
   const shortWk = n => { let t = String(n || 'Allenamento').split(' | ')[0].trim(); const parts = t.split(/\s+·\s+/); if (parts.length > 1) t = parts[parts.length - 1].trim(); return t.length > 52 ? t.slice(0, 51) + '…' : t; };
   // nome del tipo, per l'etichetta e il filtro
@@ -309,10 +309,11 @@
   async function drawClient(box) {
     box = box || $('cp-notifiche'); const { sb, me } = dc(); if (!box || !me) return;
     if (!box.querySelector('.ntList .ntRow')) box.innerHTML = '<h1>Notifiche</h1><p class="note">Carico le tue notifiche…</p>'; // con l'elenco già a schermo si aggiorna senza lampeggiare
-    const { data, error } = await sb.from('notifications').select('*').eq('user_id', me.id).order('created_at', { ascending: false }).limit(100);
+    const RO = window.REMOCC; let q = sb.from('notifications').select('*').eq('user_id', me.id); if (RO) q = q.or('ref.is.null,ref.not.like."rem:*"'); // i promemoria hanno le loro sezioni datate (remocc.js) e non riempiono più i 100 avvisi
+    const { data, error } = await q.order('created_at', { ascending: false }).limit(100);
     if (location.hash !== '#notifiche') return;
     if (error) { box.innerHTML = '<h1>Notifiche</h1><p class="note">Non riesco a caricarle ora. Riprova tra poco.</p>'; return; }
-    const rows = data || [];
+    const rows = (data || []).filter(n => !(RO && RO.parse(n.ref)));
     let coachName = ''; const prof0 = dc().prof || {};
     if (prof0.pro_id) { const cp = await sb.from('profiles').select('name').eq('id', prof0.pro_id).maybeSingle(); coachName = (cp.data && cp.data.name) || ''; }
     const titledCli = n => { const t = String(n.title || 'Notifica'); if (t.includes(' · ')) return t;
@@ -321,15 +322,17 @@
     const LAB = { messaggi:'Messaggio', community:'Community', nutrizione:'Piano alimentare', piani:'Piano', allenamento:'Allenamento', anamnesi:'Questionario', agenda:'Appuntamento', mappa:'Mappa', integrazione:'Integrazione', progressi:'Progressi', checkin:'Check-in', idee:'Idee e segnalazioni', oggi:'Dashboard' };
     const sec = n => String(n.url || '').split('#')[1] || n.category || '';
     const paint = () => {
-    const unread = rows.filter(n => !n.read_at).length;
+    const old = box.querySelector('[data-remocc]'), unread = rows.filter(n => !n.read_at).length;
     const by = {}; rows.filter(n=>!n.read_at).forEach(n=>{const k=LAB[sec(n)]||'Altro';by[k]=(by[k]||0)+1;});
     const readRows = rows.filter(n => n.read_at);
-    box.innerHTML = `<h1>Notifiche</h1><div class="note" style="margin:4px 0 10px">${unread ? unread + ' da vedere per te' : 'Nessuna notifica da vedere'}${Object.keys(by).length ? ' · ' + Object.entries(by).map(([k,n])=>k+' '+n).join(' · ') : ''}</div>
+    box.innerHTML = `<h1>Notifiche</h1><div class="note" style="margin:4px 0 10px">${unread ? unread + ' da vedere per te' : 'Nessun altro avviso da vedere'}${Object.keys(by).length ? ' · ' + Object.entries(by).map(([k,n])=>k+' '+n).join(' · ') : ''}</div>
+      <div class="roHere"></div>${RO && rows.length ? '<h2 style="font-size:17px;margin:6px 0">Altre notifiche</h2>' : ''}
       ${readRows.length ? `<div class="ntUnread" style="margin:0 0 10px"><button type="button" class="chip" data-cli-unread-all="1">Segna come non lette (${readRows.length})</button></div>` : ''}
       <div class="ntList">${rows.map(n=>`<div class="ntRow${n.read_at?' rd':''}" style="display:flex;gap:10px;width:100%;text-align:left;align-items:flex-start">
         <button type="button" data-cli-notif="${n.id}" style="display:flex;gap:10px;flex:1;min-width:0;text-align:left;align-items:flex-start;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0">
-        <span aria-hidden="true">${n.read_at?'○':'🔴'}</span><span style="flex:1;min-width:0"><span class="chip">${esc(LAB[sec(n)]||'Notifica')}</span> <b>${esc(titledCli(n))}</b>${n.body?`<span style="display:block">${esc(n.body)}</span>`:''}<small>${esc(new Date(n.created_at).toLocaleString('it-IT'))}${n.read_at?' · Vista':' · Da vedere'}</small></span><span aria-hidden="true">›</span></button>
+        <span aria-hidden="true">${n.read_at?'○':'🔴'}</span><span style="flex:1;min-width:0"><span class="chip">${esc(LAB[sec(n)]||'Notifica')}</span> <b>${esc(titledCli(n))}</b>${n.body?`<span style="display:block">${esc(n.body)}</span>`:''}<small>${esc(RO ? RO.stamp(n.created_at) : new Date(n.created_at).toLocaleString('it-IT'))}${n.read_at?' · Vista':' · Da vedere'}</small></span><span aria-hidden="true">›</span></button>
         ${n.read_at ? `<button type="button" class="chip" data-cli-unread="${n.id}" title="Segna questa notifica come non letta" style="flex:none">Non letta</button>` : ''}</div>`).join('') || '<p class="note">Nessuna notifica per te.</p>'}</div>`;
+    const here = box.querySelector('.roHere'); if (RO) { if (old && old.dataset.remocc === me.id) { here.replaceWith(old); RO.refresh(); } else RO.mount(here, me.id, true); }
     const markUnread = async ids => {
       if (!ids.length) return false;
       const r = await sb.from('notifications').update({ read_at: null }).eq('user_id', me.id).in('id', ids).select('id');
@@ -337,7 +340,7 @@
       const done = new Set(((r && r.data) || []).map(x => x.id));
       if (!done.size) { toast('Non riesco a segnarle come non lette: nessuna riga aggiornata.'); return false; }
       rows.forEach(n => { if (done.has(n.id)) n.read_at = null; });
-      if (window.NB) { if (NB.clientUnread) NB.clientUnread(rows.filter(n => !n.read_at).length); NB.notifySync(); NB.resync(); }
+      if (window.NB) { if (NB.clientUnread) NB.clientUnread(rows.filter(n => !n.read_at).length + (RO ? RO.count((RO.of && RO.of(me.id)) || []).todo : 0)); NB.notifySync(); NB.resync(); }
       toast(ids.length === 1 ? 'Segnata come non letta' : 'Segnate come non lette');
       paint(); return true;
     };

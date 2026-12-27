@@ -46,6 +46,6 @@
     });
   }
   addEventListener('hashchange', paint);
-  setInterval(paint, 2000);
+  setInterval(paint, 2000); addEventListener('dc-nb', paint); // il numero cambia subito, senza aspettare il giro
   paint();
 })();

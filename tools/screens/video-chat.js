@@ -64,7 +64,7 @@ async function solo(b, origin, role, w) {
   // graffetta con un video dalla galleria: stessa bolla; foto e documenti come prima
   const f = Object.values(S.files)[0]; const gal = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vc-')), 'galleria.mp4'); fs.writeFileSync(gal, Buffer.alloc(27 * 1024 * 1024, 7)); /* da file: passarlo in memoria prende 8-10 s con più test insieme e scade */ await p.setInputFiles('#chF', gal); await p.waitForFunction(() => !document.querySelector('#chMs .vcT')); await p.waitForTimeout(300);
   ok(S.rows.some(x => /galleria/.test(x[1].file_name || '')), T + 'graffetta: video oltre 25 MB non più rifiutato');
-  await p.setInputFiles('#chF', { name: 'foto.png', mimeType: 'image/png', buffer: fs.readFileSync(__dirname + '/../../web/icon-192.png') }); await p.waitForTimeout(900); ok(S.rows.some(x => x[1].file_type === 'image/png') && await p.locator('#chMs img[data-fp]').count() === 1, T + 'graffetta: le foto funzionano come prima');
+  await p.setInputFiles('#chF', { name: 'foto.png', mimeType: 'image/png', buffer: fs.readFileSync(__dirname + '/../../web/icon-192.png') }); await p.waitForSelector('#chMs img[data-fp]', { state: 'attached', timeout: 15000 }).catch(() => {}); await p.waitForTimeout(900); /* su GitHub 0,9 s fissi non bastavano */ ok(S.rows.some(x => x[1].file_type === 'image/png') && await p.locator('#chMs img[data-fp]').count() === 1, T + 'graffetta: le foto funzionano come prima');
   const errs = (p._errs || []).filter(e => !/realtime|postgres_changes/.test(e)); ok(!errs.length, T + 'nessun errore JS', errs); await p.context().close();
 }
 async function gruppo(b, origin, role, w) {

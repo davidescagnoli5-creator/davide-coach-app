@@ -253,7 +253,7 @@
     if (!m) return null;
     var table = decodeURIComponent(m[1]);
     if (table === 'rpc') return null;
-    if ((table === 'messages' || table === 'notifications') && /[?&]id=gt\.-1(&|$)/.test(url)) return null; // r325: pop-up dei messaggi del coach (coachpop.js, planmsg.js): sempre dal server, mai un «non letto» vecchio; r328: anche gli annunci personali (news.js)
+    if ((table === 'messages' || table === 'notifications' || table === 'client_reminder_log') && /[?&]id=gt\.-1(&|$)/.test(url)) return null; // r325: pop-up dei messaggi del coach (coachpop.js, planmsg.js): sempre dal server, mai un «non letto» vecchio; r328: anche gli annunci personali (news.js)
     if (table === 'client_live') return null; // savelive.js: bozze del cliente, mai una copia vecchia
     if (table === 'activity_details') return null; // r307ga: dettaglio di una singola attività, arriva dal Garmin anche ore dopo: sempre letto fresco e mai in localStorage
     if (/^trip(s$|_)/.test(table)) return null; // r343vg: Viaggi ha la sua copia per l'uso senza rete; qui una versione vecchia farebbe sembrare il viaggio «modificato altrove»
