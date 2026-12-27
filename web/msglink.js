@@ -26,6 +26,7 @@
     circ: ['🌙', 'Apri il profilo circadiano', 'Apri l\'esito circadiano'],
     food: ['🥗', 'Apri il profilo alimentare', 'Apri l\'esito alimentare'],
     rcirc: ['🌙', 'Apri le domande', 'Ritmo circadiano del cliente'],
+    trip: ['🧳', 'Apri il viaggio', 'Viaggi del cliente'],
     dev: ['⌚', 'Apri Dispositivi', 'Dispositivi del cliente'],
     profilo: ['👤', 'Apri il Profilo', 'Riepilogo del cliente'],
     agenda: ['📅', 'Apri Appuntamenti', 'Apri Appuntamenti'],
@@ -54,6 +55,7 @@
     if (/(trovi|trovarl[aoie]) in Allenamento|Lo trovi in Allenamento/i.test(b)) { q = /scheda «([^»]{1,200})»|programma «([^»]{1,200})»/i.exec(b); add('wk', q ? '«' + (q[1] || q[2]) + '»' : ''); }
     if (/trovi in Nutrizione/i.test(b)) add('meal');
     if (/trovi nella sezione Integrazione/i.test(b)) add('supp');
+    if (/viaggio «[^»]{1,200}»[^]*nella sezione Viaggi/i.test(b)) add('trip');
     // altro: community, dispositivi e profilo (benvenuto), appuntamenti e calendario
     if (/Ti ho dato l'accesso a «[^»]*» nella community/i.test(b)) add('community');
     if (/(Apri|Vai in|nella) (la )?sezione "?Dispositivi"?/i.test(b)) add('dev');
@@ -106,7 +108,7 @@
       if (k === 'ffood' && window.FOODPROF && FOODPROF.openCoach) return FOODPROF.openCoach(cid, await clientName(cid));
       if (k === 'form') return openForm(cid, { title: v }, o.at);
       if (k === 'agenda' || k === 'community') return go(k);
-      const tab = { wk: 'wk', meal: 'meal', supp: 'supp', rcirc: 'prog', dev: 'dev', profilo: 'sum' }[k] || 'sum';
+      const tab = { wk: 'wk', meal: 'meal', supp: 'supp', rcirc: 'prog', trip: 'viaggi', dev: 'dev', profilo: 'sum' }[k] || 'sum';
       if (window.COACHAPP && COACHAPP.open) return COACHAPP.open(cid, tab);
       return go('clienti');
     }
@@ -123,6 +125,7 @@
     if (k === 'circ') return toBox('pfCircScrBox');
     if (k === 'food') return toBox('pfFoodBox');
     if (k === 'rcirc') return go('progressi');
+    if (k === 'trip') return window.VIAGGI ? VIAGGI.open() : go('viaggi');
     if (k === 'dev') return go('dispositivi');
     if (k === 'profilo') return go('profilo');
     if (k === 'agenda') return go('agenda');

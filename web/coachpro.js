@@ -115,7 +115,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   const GROUPS = [
     ['Dashboard', ['dashboard', 'notifiche', 'segnali', 'agenda', 'quasar']],
     ['Clienti', ['clienti', 'foto', 'archivio', 'messaggi', 'anamnesi', 'mappa']],
-    ['Programmi', ['allenamento', 'piani', 'modelli']],
+    ['Programmi', ['allenamento', 'piani', 'modelli', 'viaggi']],
     ['Comunicazione', ['community', 'bacheca', 'automazioni', 'vetrina']],
     ['Strumenti', ['coach', 'profilo', 'abbonamento', 'collaboratori', 'idee', 'owner']]
   ];
@@ -123,7 +123,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
      Dashboard e Profilo restano le prime due voci in ogni modalità. */
   const GROUPS_CLI = [
     ['Il tuo percorso', ['oggi', 'profilo', 'agenda', 'mappa', 'checkin', 'progressi', 'foto']], /* 16/12: Appuntamenti mancava da ogni gruppo e spariva con il menu a gruppi o a fisarmonica */
-    ['I tuoi piani', ['allenamento', 'attivita', 'nutrizione', 'integrazione']],
+    ['I tuoi piani', ['allenamento', 'attivita', 'nutrizione', 'integrazione', 'viaggi']],
     ['Comunità', ['notifiche', 'messaggi', 'bacheca', 'community', 'coach', 'quasar']],
     ['Altro', ['anamnesi', 'dispositivi', 'abbonamento', 'trova', 'idee']]
   ];

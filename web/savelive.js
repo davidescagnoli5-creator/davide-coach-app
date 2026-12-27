@@ -186,7 +186,7 @@
   function fillC(R, c, force) {
     const n = R.k(c); if (!n) return; const k = key('f:' + n), o = J(raw(k) || 'null'); if (!o || !o.f || held.has(k)) return; let did = 0;
     [...c.querySelectorAll(FIELD)].forEach(x => { if (!ok(x) || (seen.has(x) && !force)) return; seen.add(x); const s = sig(x, c); if (!(s in o.f)) return; if (val(x, c) !== o.f[s]) setVal(x, o.f[s], c); did++; act.set(k, { t: R.t(c), any: !!(R.any && R.any(c)), c, x, s }); });
-    if (did && !(R.mute && R.mute(c)) && !c.querySelector('.svN')) { const d = document.createElement('div'); d.className = 'svN'; d.innerHTML = `<span>Ripreso da dove eri rimasto (${when(o.at || Date.now())})</span><button type="button">Svuota</button>`;
+    if (did && !(R.mute && R.mute(c)) && !c.querySelector('.svN')) { const d = document.createElement('div'); d.className = 'svN'; d.dataset.ptKeep = ''; d.innerHTML = `<span>Ripreso da dove eri rimasto (${when(o.at || Date.now())})</span><button type="button">Svuota</button>`;
       d.querySelector('button').onclick = ev => { ev.preventDefault(); ev.stopPropagation(); [...c.querySelectorAll(FIELD)].forEach(x => { if (ok(x) && sig(x, c) in o.f) { if (x.type === 'radio') { x.checked = x.defaultChecked; } else setVal(x, deflt(x) ?? '', c); } }); clear(k, c); }; c.prepend(d); }
   }
   function scan() {
