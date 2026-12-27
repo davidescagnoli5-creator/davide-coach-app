@@ -90,6 +90,11 @@
   /* ---------------- foto, video e vocali (post e commenti) ---------------- */
   const MAXF = 6, MAXB = 50 * 1024 * 1024;
   const kindOf = t => /^video\//.test(t || '') ? 'video' : /^audio\//.test(t || '') ? 'audio' : 'image';
+  // menzioni con @ (mention.js)
+  const mnH = x => window.MENTION ? MENTION.html(esc(x.body), x.mentions) : esc(x.body);
+  const mnIns = (t, row, ctx) => window.MENTION ? MENTION.insert(dc().sb, t, row, ctx) : dc().sb.from(t).insert(row).select('*').single();
+  const ctxNew = () => cur != null ? { space: cur } : { group: gView != null ? gView : grp };
+  const ctxPost = pid => { const p = posts.find(x => x.id === pid) || {}; return { space: p.space_id, group: p.group_id }; };
   const ICONLY = /^(?:📷|🎬|🎤| )+$/u;
   const icoOf = t => ({ video: '🎬', audio: '🎤', image: '📷' })[kindOf(t)];
   const mediaOf = x => Array.isArray(x.media) && x.media.length ? x.media.filter(m => m && m.path) : (x.media_path ? [{ path: x.media_path, type: x.media_type }] : []);
@@ -287,10 +292,10 @@
       ${P.map(p => { const K = coms.filter(c => c.post_id === p.id), isNew = p.author !== me.id && p.created_at > seen;
         return `<article class="cmC ${isNew ? 'new' : ''} ${p.pinned ? 'pin' : ''}" data-p="${p.id}"><div class="cmH"><span class="av">${esc(ini(p.author_name))}</span><div style="flex:1"><b>${esc(p.author_name || 'Utente')}${p.author === p.pro_id ? ' · coach' : ''}</b><small>${p.pinned ? '📌 Fissato · ' : ''}${fmt(p.created_at)}${p.space_id == null && (isPro() || (p.group_id != null && groups.some(g => g.id === p.group_id))) ? ' · ' + esc(gName(p.group_id)) : ''}</small></div>
           ${isPro() && spaces !== null ? `<button type="button" class="cmX" data-pin title="${p.pinned ? 'Togli dai fissati' : 'Fissa in alto'}" aria-label="${p.pinned ? 'Togli dai fissati' : 'Fissa in alto'}">📌</button>` : ''}${p.author === me.id || isPro() ? '<button type="button" class="cmX" data-rm title="Elimina" aria-label="Elimina">🗑</button>' : ''}</div>
-          ${p.body ? `<div class="cmB">${esc(p.body)}</div>` : ''}
+          ${p.body ? `<div class="cmB">${mnH(p)}</div>` : ''}
           ${mediaHtml(mediaOf(p))}
           <div class="cmR">${EMO.map(e => { const n = reacts.filter(r => r.post_id === p.id && r.emoji === e).length; return `<button type="button" data-e="${e}" class="${mine(p.id, e) ? 'on' : ''}">${e}${n ? ' ' + n : ''}</button>`; }).join('')}</div>${window.MSGINFO ? window.MSGINFO.btn(p) : ''}
-          <div class="cmK">${K.map(c => `<div class="k"><b>${esc(c.author_name || 'Utente')}</b>${mediaOf(c).length && ICONLY.test(c.body || '') ? '' : esc(c.body)}${mediaHtml(mediaOf(c), true)}<small>${fmt(c.created_at)}</small>${c.author === me.id || isPro() ? ` <button type="button" data-rc="${c.id}" style="border:0;background:none;cursor:pointer;color:var(--mut)" aria-label="Elimina commento">×</button>` : ''}</div>`).join('')}
+          <div class="cmK">${K.map(c => `<div class="k"><b>${esc(c.author_name || 'Utente')}</b>${mediaOf(c).length && ICONLY.test(c.body || '') ? '' : mnH(c)}${mediaHtml(mediaOf(c), true)}<small>${fmt(c.created_at)}</small>${c.author === me.id || isPro() ? ` <button type="button" data-rc="${c.id}" style="border:0;background:none;cursor:pointer;color:var(--mut)" aria-label="Elimina commento">×</button>` : ''}</div>`).join('')}
           ${canComment(p) ? `<form data-c class="cmCw"><div class="row"><input placeholder="Scrivi un commento" aria-label="Commento"><label class="cmMb" title="Foto nel commento" aria-label="Foto nel commento"><span aria-hidden="true">📷</span><input type="file" data-cf="${p.id}" accept="image/*" multiple hidden></label><label class="cmMb" title="Video nel commento" aria-label="Video nel commento"><span aria-hidden="true">🎬</span><input type="file" data-cf="${p.id}" accept="video/*" multiple hidden></label><button type="button" class="cmMb" data-ccam="${p.id}" data-noelcolor title="Registra un video con la fotocamera" aria-label="Registra un video nel commento"><span aria-hidden="true">🎥</span></button><button type="button" class="cmMb" data-cmic="${p.id}" title="Vocale: tocca per registrare, ritocca per allegare (o tieni premuto)" aria-label="Vocale nel commento" aria-pressed="false"><span aria-hidden="true">🎤</span></button><button class="btn lt" type="submit">Invia</button></div><div class="cmAs" data-cas="${p.id}">${chips(cFiles[p.id] || [], 'c' + p.id)}</div></form>` : ''}</div></article>`; }).join('') || `<p class="note">${canWrite() ? 'Ancora nessun post. Inizia tu.' : 'Ancora nessun post qui.'}</p>`}`;
     const lockedFeed = S && S.locked && !isPro() ? `<div class="cmSH">${hasSp ? '<button class="chip cmBack" data-cm="list" aria-label="Torna agli spazi">‹ Spazi</button>' : ''}<span class="ic">${esc(S.icon)}</span><div style="flex:1"><h2>${esc(S.name)}</h2><p>${esc(S.descr)}</p></div></div>${lockHtml(S)}` : '';
     box.innerHTML = hasSp ? `${commBar()}<div class="cmW ${mView}"><nav class="cmS" aria-label="Spazi della community">${listHtml()}</nav><div class="cmF">${lockedFeed || feed}</div></div>` : feed;
@@ -310,6 +315,7 @@
     recWire($('cmMic'), f => { addFiles(files, [f]); pChips(); });
     const off = $('cmOff'); if (off) off.onclick = () => setOn(false);
     const go = $('cmGo'); if (go) go.onclick = publish;
+    if (window.MENTION) { MENTION.wire($('cmTxt'), ctxNew); box.querySelectorAll('form[data-c]').forEach(f => { const pid = +f.closest('[data-p]').dataset.p; MENTION.wire(f.querySelector('input:not([type=file])'), () => ctxPost(pid)); }); }
   }
   function openSpace(k) { keepC.delete(String(k)); gView=null; cur = k === 'g' ? null : +k; mView = 'feed'; files = []; draw(); markSeen(); if (innerWidth < 900) scrollTo({ top: 0 }); }
   // cambio community: su telefono mostra prima l'elenco dei suoi spazi
@@ -351,7 +357,7 @@
       // com_comments.body vuole almeno 1 carattere: un commento con soli allegati salva le loro icone (nascoste sotto i media)
       const row = { post_id: pid, author: me.id, author_name: prof.name || '', body: body || [...new Set(att.map(f => icoOf(f.type)))].join(' ') };
       if (att.length) row.media = await uploadAll(att, 'c-');
-      const r = await dc().sb.from('com_comments').insert(row).select('*').single();
+      const r = await mnIns('com_comments', row, ctxPost(pid));
       if (r.error) throw (/row-level/.test(r.error.message) ? new Error('qui non puoi commentare') : /media/.test(r.error.message) ? new Error('foto, video e vocali nei commenti non sono ancora attivi (manca l\'aggiornamento del database)') : r.error);
       inp.value = ''; delete cFiles[pid]; coms.push(r.data); draw(); if (window.DCPOINTS && !isPro()) window.DCPOINTS.award('community', 'c' + r.data.id, 2);
     } catch (x) { btn.disabled = false; btn.textContent = 'Invia'; toast('Non inviato: ' + (x.message || x)); }
@@ -367,7 +373,7 @@
       const row = { pro_id: owner(), author: me.id, author_name: prof.name || '', group_id: cur == null ? (gView!=null ? gView : grp) : null, body, media_path: med[0] ? med[0].path : null, media_type: med[0] ? med[0].type : null };
       if (med.length > 1) row.media = med;
       if (cur != null) row.space_id = cur;
-      let r = await sb.from('com_posts').insert(row).select('*').single();
+      let r = await mnIns('com_posts', row, ctxNew());
       if (r.error && row.media && /media/.test(r.error.message)) { delete row.media; r = await sb.from('com_posts').insert(row).select('*').single(); if (!r.error) toast('Pubblicato solo il primo allegato: manca l\'aggiornamento del database'); }
       if (r.error) throw (/row-level/.test(r.error.message) ? new Error('qui non puoi pubblicare') : r.error);
       posts.unshift(r.data); files = []; $('cmTxt').value = ''; draw(); toast('Pubblicato');

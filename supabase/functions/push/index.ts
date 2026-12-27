@@ -34,7 +34,7 @@ async function whoOf(id: string, fb = '') { return full(await prof(id), fb); }
    «Nome Cognome · 1 questionario compilato», anche messaggi/allenamenti/idee. */
 const titled = (m: Msg) => { const w = String(m.who || '').trim(); return w && !m.title.startsWith(w + ' ·') ? `${w} · ${m.title}` : m.title; };
 
-type Msg = { to: string[]; cat: string; type: string; who?: string; title: string; body: string; url: string; tag: string; ref: string; force?: boolean; detail?: string; q?: Quick | null };
+type Msg = { to: string[]; cat: string; type: string; who?: string; title: string; body: string; url: string; tag: string; ref: string; force?: boolean; detail?: string; q?: Quick | null; men?: string[] };
 /* Contenuto nella push (Davide 16/12): oltre al testo generico, `detail` porta i dati veri (testo del messaggio, durata/distanza/calorie
    dell'attività, serie dell'allenamento…). Arriva a chi non ha spento "Mostra il contenuto nelle notifiche" (profiles.prefs.pushDetail). */
 const num = (x: any, d = 1) => { const n = Number(x); return isFinite(n) ? (Math.round(n * 10 ** d) / 10 ** d).toString().replace('.', ',') : ''; };
@@ -153,6 +153,13 @@ async function quickFor(q: Quick, p: any) {
   const fra = [...new Set([...str(c[q.g], 6), ...(c.auto === false && str(c[q.g], 6).length ? [] : q.fra)])].slice(0, 6).map(x => cut(nm ? x.replace(/\{nome\}/gi, nm) : x.replace(/,?\s*\{nome\}/gi, ''), 90));
   return { emo: mine.length ? mine : q.emo, fra };
 }
+/* Menzioni con @ (Davide 27/12, step 77): chi è taggato riceve «ti ha menzionato» al posto dell'avviso normale dello stesso messaggio, mai due.
+   Vale solo per chi fa parte davvero di quello spazio o gruppo (com_audience) e per il coach: quello che scrive il telefono non basta. */
+async function menOf(r: any, p: any): Promise<string[]> {
+  const w = [...new Set((Array.isArray(r.mentions) ? r.mentions : []).map((x: any) => String((x && x.id) || '')))].filter(x => x && x !== r.author) as string[]; if (!w.length) return [];
+  const { data, error } = await sb.rpc('com_audience', { p_pro: p.pro_id, p_space: p.space_id ?? null, p_group: p.group_id ?? null }); if (error) return [];
+  const ok = new Set([p.pro_id, ...(data || []).filter((x: any) => x.on_).map((x: any) => x.client_id)]); return w.filter(x => ok.has(x));
+}
 async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   if (t === 'messages') {
     const to = r.sender === r.client_id ? r.pro_id : r.client_id, s = await prof(r.sender);
@@ -185,7 +192,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
       const ok = new Set((gm || []).map((m: any) => m.client_id)); ids = ids.filter((i: string) => ok.has(i));
     }
     ids.push(r.pro_id);
-    return { to: ids.filter((i: string) => i !== r.author), cat: 'community', type: 'com_post', who: String(r.author_name || '').trim() || await whoOf(r.author, 'Community'), title: '1 nuovo post in community', body: 'Apri la community per leggerlo.', detail: ((r.author_name ? r.author_name + ': ' : '') + (cut(plain(r.body), 300) || (r.media_path ? mediaLab(r.media_type, '') : mediaOf(r.media)))).trim() || undefined, url: '/#community', tag: 'com-' + r.id, ref: 'com:' + r.id };
+    return { men: await menOf(r, r), to: ids.filter((i: string) => i !== r.author), cat: 'community', type: 'com_post', who: String(r.author_name || '').trim() || await whoOf(r.author, 'Community'), title: '1 nuovo post in community', body: 'Apri la community per leggerlo.', detail: ((r.author_name ? r.author_name + ': ' : '') + (cut(plain(r.body), 300) || (r.media_path ? mediaLab(r.media_type, '') : mediaOf(r.media)))).trim() || undefined, url: '/#community', tag: 'com-' + r.id, ref: 'com:' + r.id };
   }
   if (t === 'com_space_requests') { // proposte di nuovi spazi: nuova → coach, esito → cliente
     if (op === 'INSERT') { const c = await prof(r.client_id);
@@ -195,10 +202,10 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     return null;
   }
   if (t === 'com_comments') {
-    const { data: p } = await sb.from('com_posts').select('author,pro_id').eq('id', r.post_id).maybeSingle(); if (!p) return null;
+    const { data: p } = await sb.from('com_posts').select('author,pro_id,space_id,group_id').eq('id', r.post_id).maybeSingle(); if (!p) return null;
     // all'autore del post e al coach della community: il coach riceve ogni commento, anche sotto i post dei clienti (Davide 16/12)
-    const to = [...new Set([p.author, p.pro_id])].filter((x: any) => x && x !== r.author) as string[]; if (!to.length) return null;
-    return { to, cat: 'community', type: 'com_comment', who: String(r.author_name || '').trim() || await whoOf(r.author, 'Community'), title: '1 nuovo commento in community', body: 'Apri la community per leggerlo.', detail: ((r.author_name ? r.author_name + ': ' : '') + (cut(plain(r.body), 300) || (r.media_path ? mediaLab(r.media_type, '') : mediaOf(r.media)))).trim() || undefined, url: '/#community?n=comc-' + r.id, tag: 'comc-' + r.post_id, ref: 'comc:' + r.id };
+    const to = [...new Set([p.author, p.pro_id])].filter((x: any) => x && x !== r.author) as string[], men = await menOf(r, p); if (!to.length && !men.length) return null;
+    return { men, to, cat: 'community', type: 'com_comment', who: String(r.author_name || '').trim() || await whoOf(r.author, 'Community'), title: '1 nuovo commento in community', body: 'Apri la community per leggerlo.', detail: ((r.author_name ? r.author_name + ': ' : '') + (cut(plain(r.body), 300) || (r.media_path ? mediaLab(r.media_type, '') : mediaOf(r.media)))).trim() || undefined, url: '/#community?n=comc-' + r.id, tag: 'comc-' + r.post_id, ref: 'comc:' + r.id };
   }
   if (t === 'posts') {
     const { data: cl } = await sb.from('profiles').select('id').eq('pro_id', r.pro_id); let ids = (cl || []).map((p: any) => p.id);
@@ -384,7 +391,7 @@ async function withKeep(subs: any[], users: string[]) {
 const dropSub = (s: any) => s.keep ? sb.from('push_keep').delete().eq('user_id', s.user_id).eq('endpoint', s.endpoint) : sb.from('push_subs').delete().eq('id', s.id);
 
 // invia la push a chi ha le notifiche attive e la categoria abilitata; badge = notifiche non lette nel centro
-const NOTIFY_CAT: Record<string, string> = { message: 'messaggi', form_done: 'questionari', form_new: 'questionari', workout_done: 'allenamenti', activity: 'allenamenti', diary: 'progressi', progress: 'progressi', photos: 'progressi', pain_signal: 'dolore', exercise_note: 'risposte', map_note: 'risposte', map_status: 'risposte', map_reply: 'risposte', com_post: 'community', com_comment: 'community', space_request: 'community', space_request_ok: 'community', space_request_no: 'community', board: 'community', feedback: 'idee', feedback_msg: 'idee', appt_request: 'agenda', appt_status: 'agenda', new_client: 'clienti_nuovi', payment: 'pagamenti', wearable: 'wearable', ai_done: 'ai', workout_new: 'piani', plan_msg: 'piani', meal_plan: 'piani', supp_plan: 'piani', points: 'sistema', test: 'sistema' };
+const NOTIFY_CAT: Record<string, string> = { message: 'messaggi', form_done: 'questionari', form_new: 'questionari', workout_done: 'allenamenti', activity: 'allenamenti', diary: 'progressi', progress: 'progressi', photos: 'progressi', pain_signal: 'dolore', exercise_note: 'risposte', map_note: 'risposte', map_status: 'risposte', map_reply: 'risposte', com_post: 'community', com_comment: 'community', com_mention: 'community', space_request: 'community', space_request_ok: 'community', space_request_no: 'community', board: 'community', feedback: 'idee', feedback_msg: 'idee', appt_request: 'agenda', appt_status: 'agenda', new_client: 'clienti_nuovi', payment: 'pagamenti', wearable: 'wearable', ai_done: 'ai', workout_new: 'piani', plan_msg: 'piani', meal_plan: 'piani', supp_plan: 'piani', points: 'sistema', test: 'sistema' };
 const LEGACY_CAT: Record<string, string> = { questionari: 'checkin', allenamenti: 'checkin', dolore: 'checkin', risposte: 'messaggi' };
 async function deliver(m: Msg & { force?: boolean }) {
   const C = await cfg(); const out = { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[] };
@@ -570,6 +577,8 @@ Deno.serve(async req => {
     }
     const m = await plan(t, op, t === 'feedback' && b.old ? { ...row, _old: b.old } : row); if (!m) return J({ ok: true, skip: 'nessun destinatario' });
     try { m.q = await quickOf(t, row, m); } catch { m.q = null; }
-    return J({ ok: true, sent: await notify(m) });
+    const men = m.men || []; // prima chi è taggato, poi gli altri: stesso ref, quindi una sola notifica a testa
+    const tagged = men.length ? await notify({ ...m, to: men, type: 'com_mention', title: t === 'com_comments' ? 'ti ha menzionato in un commento' : 'ti ha menzionato', body: 'Apri la community per leggerlo.' }) : undefined;
+    return J({ ok: true, tagged, sent: await notify({ ...m, to: m.to.filter(x => !men.includes(x)) }) });
   } catch (e: any) { return J({ ok: false, error: String(e?.message || e).slice(0, 200) }, 500); }
 });
