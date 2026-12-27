@@ -411,9 +411,10 @@ async function deliver(m: Msg & { force?: boolean }) {
     const pu: any = (ps || []).find((p: any) => p.id === u) || {}; let n = 0;
     if (pu.role === 'pro') { const { data: st } = await sb.from('push_state').select('unread').eq('user_id', u).maybeSingle(); n = (st?.unread || 0) + 1; } // l'app scrive il suo totale con push_seen(n): questa si somma
     else {
-      const bs = ((pu.prefs || {}).notify || {}).bellSeen; let q = sb.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', u).is('read_at', null);
+      const bs = ((pu.prefs || {}).notify || {}).bellSeen; let q = sb.from('notifications').select('ref').eq('user_id', u).is('read_at', null);
       if (bs && !bs.restored && (bs.ts || bs.at)) q = q.gt('created_at', bs.ts || new Date(bs.at).toISOString()); // solo quelle arrivate dopo l'ultima apertura
-      n = (await q).count || 0;
+      const oggi = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }); // promemoria dei giorni passati: scaduti, non contano (web/remocc.js)
+      n = ((await q.limit(1000)).data || []).filter((x: any) => { const o = /^rem:\d+:(\d{4}-\d\d-\d\d):/.exec(x.ref || ''); return !o || o[1] >= oggi; }).length;
     }
     badge[u as string] = n;
     await sb.from('push_state').upsert({ user_id: u, unread: n, updated_at: new Date().toISOString() });
@@ -547,7 +548,8 @@ Deno.serve(async req => {
       const rp = await prof(row.user_id);
       const coachTypes = ['plan_start_tomorrow','plan_start_today','plan_week','meal_start_tomorrow','meal_start_today','meal_week','supp_start_tomorrow','supp_start_today','supp_week','form_due','day_report'];
       const who = rp && rp.role !== 'pro' && rp.pro_id && coachTypes.includes(row.type) ? await whoOf(rp.pro_id, 'Il coach') : full(rp, 'Meridian');
-      const m2: Msg = { to: [row.user_id], cat: row.category, type: row.type, who, title: row.title, body: row.body, url: row.url, tag: 'n-' + row.id, ref: row.ref || '' };
+      const m2: Msg = { to: [row.user_id], cat: row.category, type: row.type, who, title: row.title, body: row.body, url: row.url, ref: row.ref || '',
+        tag: /^rem:\d+:/.test(row.ref || '') ? row.ref.split(':').slice(0, 2).join('-') : 'n-' + row.id }; // promemoria: il nuovo prende il posto del precedente sul telefono, invece di accumularsi
       if (titled(m2) !== row.title) await sb.from('notifications').update({ title: titled(m2) }).eq('id', row.id); // in-app stessa derivazione della push
       return J({ ok: true, sent: await deliver(m2) });
     }

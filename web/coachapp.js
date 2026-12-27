@@ -527,7 +527,7 @@
         <div class="c" id="caCmp" data-sec="cmp" data-sec-l="Da fare e completati" style="grid-column:1/-1"></div>
       </div>`;
       if (window.COMPITI) window.COMPITI.mountClient($('caCmp'), c.id); // compiti assegnati: da fare / completati con date (web/compiti.js)
-    } else if (cTab === 'dia') { borrow('nDia', b); dispatchEvent(new CustomEvent('dc-diawho', { detail: c.id })); }
+    } else if (cTab === 'dia') { borrow('nDia', b); dispatchEvent(new CustomEvent('dc-diawho', { detail: c.id })); if (window.REMOCC) { const x = document.createElement('div'); x.className = 'caRem'; x.style.marginTop = '14px'; b.appendChild(x); REMOCC.mount(x, c.id, false); } /* promemoria acqua e integratori: stato di oggi, scaduti, storico */ }
     else if (cTab === 'tst') { b.innerHTML = '<div class="c"><h2 style="margin:0 0 10px;font-size:19px">Andamento allenamento</h2><div data-tst data-pt-keep></div></div>'; if (window.TSTAT) TSTAT.mount(b.querySelector('[data-tst]'), { cid: c.id, name: c.name || '' }); }
     else if (cTab === 'st') { b.innerHTML = '<p style="margin:0 0 10px"><button type="button" class="btn ghost" data-t="tst">📈 Andamento allenamento: volume, intensità e densità per muscolo</button></p>'; borrow('stBox', b); dispatchEvent(new CustomEvent('dc-stats', { detail: { who: c.id } })); }
     else if (window.COACHPRO) { b.innerHTML = '<p class="note">Carico…</p>'; window.COACHPRO.clientTab(cTab, c.id, b); }
