@@ -240,6 +240,21 @@ async function init() {
   boot();
 }
 
+// r338 (Fabiana 24/12): riaprendo l'app il profilo salvato arriva mentre i file dopo questo si stanno ancora caricando, e chi si mette in ascolto
+// di dc-auth da lì in poi non lo riceveva mai (Altre attività, consensi, promemoria…). L'avviso parte subito come prima; i ritardatari lo hanno a pagina caricata.
+let tardi = null;
+function annuncia() {
+  dispatchEvent(new Event('dc-auth'));
+  if (document.readyState !== 'loading') return;
+  if (tardi) { tardi.length = 0; return; } // chi si è registrato finora l'ha appena ricevuto
+  tardi = []; const add = window.addEventListener;
+  window.addEventListener = function (t, f) { if (t === 'dc-auth') tardi.push(f); return add.apply(window, arguments); };
+  document.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener = add; const L = tardi; tardi = null; if (!me || !window.DC || !window.DC.me) return;
+    const ev = new Event('dc-auth'); L.forEach(f => { try { typeof f === 'function' ? f.call(window, ev) : f.handleEvent(ev); } catch (e) { setTimeout(() => { throw e; }); } });
+  }, { once: true });
+}
+
 async function boot() {
   if (chan) { sb.removeChannel(chan); chan = null; }
   prof = null; peers = []; cur = null; msgs = [];
@@ -252,7 +267,7 @@ async function boot() {
   let p = null; const who = me.id;
   // profilo dell'ultima visita: l'app parte subito con quello, il profilo aggiornato arriva in sottofondo
   const cached = window.SWR ? await window.SWR.get('prof:' + who) : null;
-  if (cached && me && me.id === who) { prof = cached; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); landDash(); }
+  if (cached && me && me.id === who) { prof = cached; window.DC = { sb, me, prof }; annuncia(); landDash(); }
   for (let i = 0; i < 4 && !p; i++) { const r = await sb.from('profiles').select('*').eq('id', who).maybeSingle(); p = r.data; if (!p && i === 1) { try { await sb.rpc('ensure_my_profile'); } catch (e) {} } if (!p) await new Promise(r => setTimeout(r, 600)); }
   if (!me || me.id !== who) return; // nel frattempo è cambiato utente: ci pensa l'altro boot
   if (!p) { if (cached) return; root.innerHTML = '<div class="c"><p>Profilo non trovato.</p><button class="btn" id="chOut">Esci</button></div>'; $('chOut').onclick = () => sb.auth.signOut(); return; }
@@ -263,7 +278,7 @@ async function boot() {
   }
   if (window.SWR) window.SWR.set('prof:' + who, p);
   if (cached && cached.role === p.role && cached.pro_id === p.pro_id) { prof = Object.assign(window.DC.prof, p); for (const k in prof) if (!(k in p)) delete prof[k]; dispatchEvent(new Event('dc-prof')); }
-  else { prof = p; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
+  else { prof = p; window.DC = { sb, me, prof }; annuncia(); }
   landDash(); // login appena completato dal form in Messaggi (o link di accesso): Dashboard, mai restare su Messaggi
   // r175 istantaneo: ultimo elenco chat subito da cache per utente, aggiornamento in sottofondo senza svuotare
   restorePeers();
@@ -637,6 +652,9 @@ async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCu
  return `<div class="ch-m ${out?'out':'in'}" data-gmsg="${m.id}">${out?'':`<b style="display:block;font-size:12.5px">${esc(m.author_name||'')}</b>`}${m.pinned?'📌 ':''}${med}${m.body?bmd(m.body):''}<div>${['❤️','👍','😂','👏','🔥'].map(e=>{const n=gReacts.filter(r=>r.post_id===m.id&&r.emoji===e).length,mine=gReacts.some(r=>r.post_id===m.id&&r.emoji===e&&r.user_id===me.id);return `<button type="button" data-greact="${m.id}|${e}" aria-pressed="${mine}" style="border:0;background:${mine?'rgba(0,120,255,.18)':'transparent'};border-radius:99px;cursor:pointer;padding:2px 6px">${e}${n?' '+n:''}</button>`;}).join('')}${prof.role==='pro'?`<button type="button" data-gpin="${m.id}" title="${m.pinned?'Togli fissaggio':'Fissa messaggio'}" style="border:0;background:transparent;cursor:pointer">📌</button>`:''}</div>${window.MSGINFO?MSGINFO.btn(m):''}<small>${whenTxt(m.created_at)} ${tm(m.created_at)}</small></div>`;}).join('')+camBub('g:'+g.key)||'<div class="ch-empty">Nessun messaggio nel gruppo ancora.</div>'}</div>
  <form class="ch-in" id="gS"><textarea id="gT" rows="1" placeholder="Scrivi al gruppo" aria-label="Messaggio al gruppo"></textarea><button type="button" class="ch-mic" id="gMic" aria-label="Registra un vocale">🎤</button><button type="button" class="ch-mic" id="gCam" data-noelcolor aria-label="Registra un video" title="Registra un video con la fotocamera e invialo">${window.VIDCAM ? VIDCAM.ICON : '🎥'}</button><button type="button" class="ch-mic" id="gClip" aria-label="Allega foto, video o audio">📎</button><input type="file" id="gF" accept="image/*,video/*,audio/*" hidden><button class="btn" id="gSend" aria-label="Invia al gruppo">Invia</button></form></div></div>`;
  const ms=$('gMs'); if(vk)vk(ms); if(txt0)$('gT').value=txt0; if(foc0)$('gT').focus({preventScroll:true}); if(ms)ms.scrollTop=vk&&vk.playing?top0:1e9;
+ // resta sull'ultimo messaggio anche se foto, caratteri o «Letto da» cambiano le altezze dopo, finché non si scorre a mano
+ if(ms&&!(vk&&vk.playing)&&window.ResizeObserver){let end=true;const stop=()=>{end=false},ro=new ResizeObserver(()=>{if(!ms.isConnected)return ro.disconnect();if(end)ms.scrollTop=1e9});
+   ['wheel','touchmove','pointerdown','keydown'].forEach(t=>ms.addEventListener(t,stop,{passive:true}));ms.addEventListener('scroll',()=>{if(ms.scrollHeight-ms.scrollTop-ms.clientHeight<5)end=true},{passive:true});ro.observe(ms);[...ms.children].forEach(c=>ro.observe(c));}
  if(ms&&window.MSGINFO){MSGINFO.wire(ms,id=>gMsgs.find(m=>m.id===id));MSGINFO.watch([...ms.querySelectorAll('[data-gmsg]')].map(el=>[el,gMsgs.find(m=>m.id===+el.dataset.gmsg)]));MSGINFO.counts();} // info messaggio: chi l'ha letto e quando
  box.querySelectorAll('[data-gm]').forEach(async el=>{if(el.getAttribute('src'))return;const p=el.dataset.gm;try{let u=GU[p]&&GU[p].x>Date.now()&&GU[p].u;if(!u){const r=await sb.storage.from('community').createSignedUrl(p,3600);u=r.data&&r.data.signedUrl;if(u)GU[p]={u,x:Date.now()+3e6};}if(u)el.src=el.tagName==='VIDEO'&&window.VIDCAM?VIDCAM.frame(u):u;}catch(e){}});
  $('gBk').onclick=()=>{gCur=null;render();};

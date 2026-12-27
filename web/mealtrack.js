@@ -53,7 +53,7 @@
     if (!H || !on() || !window.PLANS || !PLANS.selRestore) return false;
     return PLANS.selRestore(H.filter(x => x.day === today() && x.kind === 'plan' && x.data && x.data.src === 'pv' && !/^(tmp|l)/.test(String(x.id))).reverse(), touched);
   }
-  const saved = x => { const p = (x.data.di || 0) + ':' + x.data.mi + ':'; [...touched].forEach(k => k.startsWith(p) && touched.delete(k)); if (window.PLANS && PLANS.selSeen) PLANS.selSeen(x); };
+  const saved = x => { if (!x || !x.data) return; const p = (x.data.di || 0) + ':' + x.data.mi + ':'; [...touched].forEach(k => k.startsWith(p) && touched.delete(k)); if (window.PLANS && PLANS.selSeen) PLANS.selSeen(x); };
   const pvToday = m => (H || []).filter(x => x.day === today() && mine(m, x) && x.data && x.data.src === 'pv' && !x.data.off);
   const planToday = m => (H || []).filter(x => x.day === today() && mine(m, x) && (x.kind === 'plan' || x.kind === 'partial'));
   const weekRo = () => { const P = window.NUTRI && NUTRI.plan && NUTRI.plan(); return !!(P && P._ro); };
@@ -82,6 +82,7 @@
     const r = await d.sb.from('food_diary').insert(row).select('id,day,meal,kind,name,note,data,created_at,grams,kcal,p,c,f').single();
     const k = H.indexOf(tmp); if (r.error) { if (k >= 0) H.splice(k, 1); rerun(); return toast('Scelta non salvata: ' + r.error.message); }
     if (k >= 0) H[k] = r.data; saved(r.data); rerun(); if (window.DIARY && DIARY.refresh) DIARY.refresh();
+    if (window.PLANS && PLANS.askWhere) PLANS.askWhere(i); // #11: quantità diverse dal piano, in quale pasto recuperare?
   }
   async function unmark(i) {
     if (roBlock()) return;

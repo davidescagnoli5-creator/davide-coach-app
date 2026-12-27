@@ -198,7 +198,7 @@
     let box = document.getElementById('cmpBox');
     if (!sb || !me || !prof || prof.role === 'pro' || !prof.pro_id) { if (box) box.hidden = true; return; }
     const view = document.getElementById('v-oggi'); if (!view) return;
-    if (!box) { box = document.createElement('div'); box.id = 'cmpBox'; box.className = 'c cm-box'; box.setAttribute('data-sec', 'compiti'); box.setAttribute('data-sec-l', 'Da fare e completati'); box.style.margin = '0 0 18px'; }
+    if (!box) { box = document.createElement('div'); box.id = 'cmpBox'; box.className = 'c cm-box'; box.setAttribute('data-sec', 'compiti'); box.setAttribute('data-sec-l', 'Da fare e completati'); box.style.margin = '0 0 18px'; box.hidden = true; /* vuoto finché non ci sono i dati (Federica #23) */ }
     // posto: se c'è qualcosa da fare va in cima a Oggi (subito sotto le indicazioni del coach), altrimenti dopo la panoramica
     const place = top => {
       if (top) { const ref = document.getElementById('drOggi') || view.querySelector('p.sub') || view.firstElementChild; if (ref && ref !== box && box.previousElementSibling !== ref) ref.after(box); return; }
