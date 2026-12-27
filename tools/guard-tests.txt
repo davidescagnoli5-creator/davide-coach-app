@@ -136,3 +136,5 @@ settimana-registrata
 salva-tutto
 vocali-chat
 viaggi
+vocali-gruppo
+menzioni
