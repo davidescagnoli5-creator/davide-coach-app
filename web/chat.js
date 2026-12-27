@@ -107,6 +107,7 @@ st.textContent = `
 .ch-pl svg{width:16px;height:16px}
 .ch-stop{flex:none;width:38px;height:38px;border-radius:50%;border:0;background:#c0392b;color:#fff;display:grid;place-items:center;cursor:pointer}.ch-stop svg{width:18px;height:18px}.ch-stop[hidden]{display:none}
 .ch-bar{flex:1;height:6px;border-radius:3px;background:color-mix(in srgb,var(--blu) 18%,transparent);position:relative;cursor:pointer;min-width:90px}
+.ch-bar::before{content:'';position:absolute;inset:-14px 0}
 .ch-m.out .ch-bar{background:rgba(255,255,255,.35)}
 .ch-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--blu);width:0}
 .ch-m.out .ch-bar i{background:var(--bg)}
@@ -694,7 +695,7 @@ function msgsHtml() {
     if (!out && k !== 'client' && k !== lastK) h += idRow(m); // chi sta scrivendo: Coach AI o coach vero, a ogni cambio di mittente
     lastK = out ? '' : k;
     const txOpen = OPEN[m.id] != null ? OPEN[m.id] : (m.sender !== m.client_id); // il testo di accompagnamento dei vocali del coach si vede subito
-    const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-stop" data-stop="${m.id}" aria-label="Ferma l'ascolto" title="Ferma" ${PLAY.id === m.id && (PLAY.on || PLAY.pos) ? '' : 'hidden'}>${IC.stop}</button><button type="button" class="ch-sp" data-speed="1">${String(SPEED).replace('.', ',')}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : (window.MSGLINK && MSGLINK.quote ? MSGLINK.quote(m) : '') + bmd(m.body) + (window.MSGLINK ? MSGLINK.html(m) : ''); // r223: tasto «Apri» su ciò che il messaggio annuncia (msglink.js)
+    const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${barW(m)}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? durOf(m) - PLAY.pos : m.duration)}</span><button type="button" class="ch-stop" data-stop="${m.id}" aria-label="Ferma l'ascolto" title="Ferma" ${PLAY.id === m.id && (PLAY.on || PLAY.pos) ? '' : 'hidden'}>${IC.stop}</button><button type="button" class="ch-sp" data-speed="1">${String(SPEED).replace('.', ',')}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : (window.MSGLINK && MSGLINK.quote ? MSGLINK.quote(m) : '') + bmd(m.body) + (window.MSGLINK ? MSGLINK.html(m) : ''); // r223: tasto «Apri» su ciò che il messaggio annuncia (msglink.js)
     h += `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out ? tickHtml(m) : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
   return h + going + note;
 }
@@ -796,7 +797,7 @@ function render(soft) {
       <div class="ch-list" id="chL">${listHtml()}</div>
       <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button>${avHtml(peer, false)}<span class="ch-nm">${esc(peer.name || 'Senza nome')}</span>${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span><button type="button" class="chip" id="chUn" title="La notifica torna finché non riapri la chat">Segna non letto</button></div>' : `<button type="button" class="ch-tl${toolsOpen ? ' on' : ''}" id="chTl" aria-expanded="${toolsOpen}" aria-controls="chTools" title="In finestra, Segna non letto, Piano alimentare, Integrazione, Bozza risposta AI, Cerca nei messaggi">${TL_IC}<span>Strumenti</span><i aria-hidden="true">${TL_AR}</i></button></div><div class="ch-tools" id="chTools"${toolsOpen ? '' : ' hidden'}><button type="button" class="chip" id="chFl" title="Apri questa chat in una finestra che resta aperta mentre usi il resto dell'app (piani, scheda cliente…)">⧉ In finestra</button><button type="button" class="chip" id="chUn" title="La notifica torna finché non riapri la chat">Segna non letto</button><button type="button" class="ch-ai" id="chPlan" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="chip" id="chSupp" title="Protocollo di integrazione di questo cliente">Integrazione</button><button type="button" class="ch-ai" id="chAi" title="L'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button><button type="button" class="chip${srchOn ? ' on' : ''}" id="chSr" aria-pressed="${srchOn}" title="Mostra la casella per cercare tra i messaggi di questa chat">Cerca nei messaggi</button></div>`}
         ${solo ? '<div class="ch-legend">I messaggi con l\'etichetta <b>Coach AI</b> sono dell\'assistente automatico del tuo coach; quelli con il suo nome e la sua foto sono scritti personalmente da lui.</div>' : ''}<div class="ch-ms" id="chMs">${msgsHtml()}</div>
-        <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea><div class="ch-hold" aria-live="polite"><i></i><span id="chHt">0:00</span><span class="hint">‹ scorri per annullare · ⬆ su per bloccare</span></div><button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button><button type="button" class="ch-mic" id="chCam" data-noelcolor aria-label="Registra un video" title="Registra un video con la fotocamera e invialo">${window.VIDCAM ? VIDCAM.ICON : '🎥'}</button><button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend" aria-label="Invia">Invia</button></form><div class="ch-lock" aria-hidden="true">🔒<br>⬆</div>
+        <form class="ch-in" id="chS" data-live="chat:${cur}" data-livet="messages" data-livemute><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea><div class="ch-hold" aria-live="polite"><i></i><span id="chHt">0:00</span><span class="hint">‹ scorri per annullare · ⬆ su per bloccare</span></div><button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button><button type="button" class="ch-mic" id="chCam" data-noelcolor aria-label="Registra un video" title="Registra un video con la fotocamera e invialo">${window.VIDCAM ? VIDCAM.ICON : '🎥'}</button><button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend" aria-label="Invia">Invia</button></form><div class="ch-lock" aria-hidden="true">🔒<br>⬆</div>
         <div class="ch-in" id="chR" hidden><div class="ch-rec"><i></i><span id="chRt">0:00</span><span class="note" style="font-weight:500" id="chRn">Sto registrando…</span></div><button type="button" class="ch-va" id="chVa"></button><button type="button" class="chip" id="chRx">Annulla</button><button type="button" class="btn" id="chRs">Invia</button></div>`
         : `<div class="ch-empty">${peers.length ? 'Scegli una chat dalla lista.' : solo ? 'Nessun contatto ancora.' : 'Nessun cliente ancora. Manda il tuo link invito: chi si registra da lì finisce qui.'}</div>`}</div></div>`;
   }
@@ -828,7 +829,7 @@ function render(soft) {
     t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('chS').requestSubmit(); } };
     $('chS').onsubmit = async e => {
       e.preventDefault(); const typed = t.value.trim(); if (!typed) return;
-      t.value = ''; t.style.height = 'auto';
+      t.value = ''; t.style.height = 'auto'; const lk = 'chat:' + cur; if (window.SAVE) SAVE.hold(lk, 1);
       // segnaposto ({nome}, {cognome}…) sostituiti con i dati del cliente prima dell'invio (web/msgvars.js)
       let body = typed; if (prof.role === 'pro' && window.MVARS && MVARS.has(typed)) { try { body = await MVARS.fillFor(typed, cur); } catch (x) {} }
       // il messaggio compare subito; il salvataggio va in sottofondo e, se fallisce, il testo torna nella casella
@@ -836,7 +837,7 @@ function render(soft) {
       const pe = peers.find(p => p.id === cur); msgs.push(tmp); if (pe) pe.last = tmp; render(true); t.focus();
       const { data, error } = await insMsg(row);
       const i = msgs.indexOf(tmp);
-      if (error) { if (i >= 0) msgs.splice(i, 1); if (!t.value) t.value = typed; render(true); alertBox('Messaggio non inviato: ' + error.message); return; }
+      if (error) { if (i >= 0) msgs.splice(i, 1); if (window.SAVE) SAVE.hold(lk, 0); if (!t.value) t.value = typed; render(true); { const n = $('chT'); if (n && !n.value) n.value = typed; if (n && n.value === typed) n.dispatchEvent(new Event('input', { bubbles: true })); } alertBox('Messaggio non inviato: ' + error.message); return; }
       if (i >= 0) { if (msgs.find(x => x.id === data.id)) msgs.splice(i, 1); else msgs[i] = data; }
       else if (cur === (prof.role === 'pro' ? data.client_id : data.pro_id) && !msgs.find(x => x.id === data.id)) msgs.push(data);
       if (pe && pe.last === tmp) pe.last = data;
@@ -869,15 +870,40 @@ const msgById = id => msgs.find(m => String(m.id) === String(id));
 function paintPlayer() {
   const m = msgById(PLAY.id); if (!m) return;
   const box = root.querySelector(`.ch-au[data-id="${m.id}"]`); if (!box) return;
-  box.querySelector('.ch-pl').innerHTML = PLAY.on ? IC.pause : IC.play;
+  const pl = box.querySelector('.ch-pl'); if (pl && pl.dataset.on !== String(PLAY.on)) { pl.dataset.on = PLAY.on; pl.innerHTML = PLAY.on ? IC.pause : IC.play; pl.setAttribute('aria-label', PLAY.on ? 'Pausa' : 'Ascolta'); }
   const stp = box.querySelector('.ch-stop'); if (stp) stp.hidden = !(PLAY.on || PLAY.pos);
-  box.querySelector('.ch-bar i').style.width = Math.min(100, PLAY.pos / (m.duration || 1) * 100) + '%';
-  box.querySelector('.ch-t').textContent = fmt(PLAY.on || PLAY.pos ? Math.max(0, (m.duration || 0) - PLAY.pos) : m.duration);
+  box.querySelector('.ch-bar i').style.width = barW(m) + '%';
+  box.querySelector('.ch-t').textContent = fmt(Math.max(0, durOf(m) - (PLAY.on || PLAY.pos ? PLAY.pos : 0)));
 }
-PLAY.a.addEventListener('timeupdate', () => { PLAY.pos = PLAY.a.currentTime; paintPlayer(); });
+// Durata usata dalla barra: quella vera del file se il telefono la conosce, altrimenti quella misurata registrando
+// (i webm registrati dal telefono non la contengono: il lettore risponde Infinity).
+function durOf(m) {
+  const d = +(m && m.duration) || 0; if (!m || PLAY.ready !== m.id) return d;
+  const r = PLAY.a.duration, real = isFinite(r) && r > 0 ? r : 0;
+  return Math.max(real && (!d || Math.abs(real - d) < d * .25) ? real : d, PLAY.pos);
+}
+const barW = m => { const d = durOf(m); return PLAY.id === m.id && d ? Math.min(100, PLAY.pos / d * 100) : 0; };
+// La barra segue la voce a ogni fotogramma: timeupdate arriva solo 4 volte al secondo e su un vocale breve va a scatti.
+let barRaf = 0;
+function runBar() { cancelAnimationFrame(barRaf); const step = () => { if (!PLAY.on) return; PLAY.pos = PLAY.a.currentTime; paintPlayer(); barRaf = requestAnimationFrame(step); }; barRaf = requestAnimationFrame(step); }
+PLAY.a.addEventListener('timeupdate', () => { if (PLAY.ready !== PLAY.id) return; PLAY.pos = PLAY.a.currentTime; paintPlayer(); });
 PLAY.a.addEventListener('ended', () => { PLAY.on = false; PLAY.pos = 0; paintPlayer(); });
-PLAY.a.addEventListener('pause', () => { PLAY.on = false; paintPlayer(); });
-PLAY.a.addEventListener('play', () => { PLAY.on = true; paintPlayer(); });
+PLAY.a.addEventListener('pause', () => { if (!PLAY.a.paused) return; /* avviso in ritardo del vocale di prima */ PLAY.on = false; paintPlayer(); });
+PLAY.a.addEventListener('play', () => { if (PLAY.ready !== PLAY.id) return; PLAY.on = true; document.querySelectorAll('audio').forEach(x => { if (!x.paused) x.pause(); }); paintPlayer(); runBar(); });
+// Un vocale alla volta: se parte un altro lettore audio della pagina (chat in finestra, gruppi, note) questo va in pausa.
+document.addEventListener('play', e => { if (e.target.tagName === 'AUDIO' && !e.target.muted) PLAY.a.pause(); }, true);
+// Lettori audio semplici (chat in finestra, gruppi, Community): se il file non dice quanto dura la barra resta ferma.
+// Si salta un attimo alla fine, il telefono calcola la durata, poi si riparte dall'inizio. Note esercizio e pasti lo fanno già da soli.
+document.addEventListener('loadedmetadata', e => {
+  const a = e.target; if (a.tagName !== 'AUDIO' || a.duration !== Infinity || a.dataset.durfix || a.closest('.tr-vp,.pfvL')) return;
+  a.dataset.durfix = '1'; let go = !a.paused, done = false; a.pause();
+  const fin = () => { if (done || !isFinite(a.duration)) return; done = true; a.removeEventListener('durationchange', fin); try { a.currentTime = 0; } catch (x) {} if (go) a.play().catch(() => {}); };
+  a.addEventListener('durationchange', fin); setTimeout(() => { if (done) return; done = true; a.removeEventListener('durationchange', fin); try { a.currentTime = 0; } catch (x) {} if (go) a.play().catch(() => {}); }, 2500);
+  try { a.currentTime = 1e7; } catch (x) {}
+}, true);
+// iPhone: l'audio parte solo dentro il tocco. Se il vocale va ancora scaricato, un attimo di silenzio avviato subito sblocca il lettore.
+const HUSH = 'data:audio/wav;base64,' + btoa('RIFF\x44\x03\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x20\x03\0\0' + '\x80'.repeat(800)); // 0,1 s di silenzio
+function unlockPlayer() { if (PLAY.unl || !/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)) return; PLAY.unl = true; try { PLAY.a.src = HUSH; PLAY.a.play().catch(() => {}); } catch (e) {} }
 // Percorso storage del vocale: accetta percorso pulito, con prefisso bucket o URL completo
 // (firmato/pubblico) e restituisce la chiave dell'oggetto nel bucket voice.
 const normPath = p => { let s = String(p || '').trim(); try { s = decodeURIComponent(s); } catch (e) {} const u = s.match(/\/(?:object\/(?:sign|public|authenticated)\/)?voice\/(.+)$/); if (u) s = u[1].split('?')[0]; return s.replace(/^\/+/, '').replace(/^(voice\/)+/, ''); };
@@ -938,6 +964,7 @@ async function wavFallback(m) { // ripiego universale: scarica il vocale e lo co
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
 }
 PLAY.a.addEventListener('error', async () => { // 1) URL scaduto/spostato: rigenera; 2) codec non supportato: WAV
+  if (PLAY.ready !== PLAY.id) return; // errore del vocale lasciato, non di quello scelto adesso
   const m = msgById(PLAY.id); if (!m) return;
   if (PLAY.retried !== m.id) { PLAY.retried = m.id; delete AU[normPath(m.audio_path)]; try { PLAY.a.removeAttribute('src'); PLAY.a.load(); } catch (e) {}
     try { setAudioSrc(await resolveAudio(m, true)); await PLAY.a.play(); return; } catch (e) {} }
@@ -947,15 +974,16 @@ PLAY.a.addEventListener('error', async () => { // 1) URL scaduto/spostato: rigen
 });
 async function playMsg(id, at) {
   const m = msgById(id); if (!m) return;
-  if (PLAY.id !== m.id || !PLAY.a.src || PLAY.failed === m.id) { // nuovo vocale, oppure stesso vocale senza sorgente valida: risolvi di nuovo
-    const old = PLAY.id; PLAY.a.pause(); PLAY.id = m.id; PLAY.pos = 0; PLAY.failed = null; PLAY.retried = null; PLAY.wavried = null;
-    if (old && old !== m.id) { const ob = root.querySelector(`.ch-au[data-id="${old}"]`); if (ob) { ob.querySelector('.ch-pl').innerHTML = IC.play; ob.querySelector('.ch-bar i').style.width = '0'; const om = msgById(old); ob.querySelector('.ch-t').textContent = fmt(om && om.duration); } }
-    try { setAudioSrc(await urlFor(m.audio_path, m)); } catch (e) { PLAY.failed = m.id; chToast('Vocale non disponibile: il file non è più presente.'); return; }
+  if (PLAY.id !== m.id || PLAY.ready !== m.id || !PLAY.a.src || PLAY.failed === m.id) { // nuovo vocale, oppure stesso vocale senza sorgente valida: risolvi di nuovo
+    const old = PLAY.id, turn = PLAY.turn = (PLAY.turn || 0) + 1; PLAY.a.pause(); PLAY.on = false; PLAY.ready = null; PLAY.id = m.id; PLAY.pos = 0; PLAY.failed = null; PLAY.retried = null; PLAY.wavried = null;
+    if (old && old !== m.id) { const ob = root.querySelector(`.ch-au[data-id="${old}"]`); if (ob) { const op = ob.querySelector('.ch-pl'); if (op) { op.dataset.on = 'false'; op.innerHTML = IC.play; op.setAttribute('aria-label', 'Ascolta'); } const os = ob.querySelector('.ch-stop'); if (os) os.hidden = true; ob.querySelector('.ch-bar i').style.width = '0'; const om = msgById(old); ob.querySelector('.ch-t').textContent = fmt(om && om.duration); } }
+    paintPlayer(); if (!AU[normPath(m.audio_path)]) unlockPlayer();
+    try { const u = await urlFor(m.audio_path, m); if (PLAY.turn !== turn) return; /* intanto è stato scelto un altro vocale */ setAudioSrc(u); PLAY.ready = m.id; } catch (e) { if (PLAY.turn !== turn) return; PLAY.failed = m.id; chToast('Vocale non disponibile: il file non è più presente.'); return; }
     try { PLAY.a.load(); } catch (e) {} /* AX r43: dopo un errore precedente alcuni browser non ripartono senza load() */
   } else if (at == null && PLAY.on) { PLAY.a.pause(); return; }
   PLAY.a.playbackRate = SPEED; PLAY.a.defaultPlaybackRate = SPEED;
-  if (at != null) { const t = at * (m.duration || 0); try { PLAY.a.currentTime = t; } catch (e) {} PLAY.pos = t; }
-  try { await PLAY.a.play(); } catch (e) { if (e && e.name === 'NotSupportedError') PLAY.a.dispatchEvent(new Event('error')); }
+  if (at != null) { const t = at * durOf(m); try { PLAY.a.currentTime = t; } catch (e) {} PLAY.pos = t; }
+  try { await PLAY.a.play(); } catch (e) { if (e && e.name === 'NotSupportedError') PLAY.a.dispatchEvent(new Event('error')); else if (e && e.name === 'NotAllowedError') chToast('Vocale pronto: tocca di nuovo ▶ per ascoltarlo.'); }
 }
 async function msClick(e) {
   if (e.target.closest('[data-thretry]')) { const id = cur; thErr = null; render(true); loadMsgs().then(() => { if (cur === id) render(true); }); return; }
@@ -992,7 +1020,7 @@ async function delMsg(id) {
   if (error) { alertBox(error.message); return; }
   if (m.kind === 'audio' && m.audio_path) sb.storage.from('voice').remove([normPath(m.audio_path)]).catch(() => {});
   if (m.kind === 'file' && m.file_path) sb.storage.from('files').remove([m.file_path]).catch(() => {});
-  if (PLAY.id === m.id) { PLAY.a.pause(); PLAY.id = null; }
+  if (PLAY.id === m.id) { PLAY.a.pause(); PLAY.id = null; PLAY.ready = null; }
   dropMsg(m.id);
 }
 function dropMsg(id) {

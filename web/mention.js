@@ -1,4 +1,4 @@
-/* Menzioni con @ nei gruppi e in Community, come su WhatsApp (Davide 27/12, r347vg).
+/* Menzioni con @ nei gruppi e in Community, come su WhatsApp (Davide 27/12, r349vg).
    Scrivendo @ compare l'elenco di chi fa parte di quello spazio o gruppo (rpc com_members, step 77), che si restringe mentre si scrive.
    Il messaggio salva chi è taggato in mentions [{id, n}]: il nome si evidenzia e la persona riceve la notifica «ti ha menzionato» (Edge push).
    MENTION.wire(campo, () => ({space, group})) · MENTION.take(ctx, testo) → menzioni o null · MENTION.html(html, menzioni) */

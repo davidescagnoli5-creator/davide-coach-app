@@ -20,6 +20,9 @@ need(/typeof u === 'string'/.test(exlib.match(/const urlOf[^\n]*/)?.[0] || ''), 
 need(/\.tr-ex,\.tr-fold,\.tr-tiles,\.tr-tile,\[data-pt-keep\]/.test(pagetop), 'pagetop.js non sposta né cancella pulsanti dentro gli esercizi ([data-pt-keep])');
 need(!/gate\(live, function \(\) \{ return network\(input, init, info, timeoutMs\)/.test(perf), 'perf.js: le letture senza cache non restano in coda dietro ai rinfreschi (blocchi bianchi)');
 
+// Vocali in chat (Davide 27/12)
+need(/closest\('\.tr-vid \[data-play\]'\)/.test(exlib), 'Vocali in chat: il lettore dei video esercizi non tocca il tasto ▶ dei vocali (exlib.js)');
+
 // Esci sempre raggiungibile (18/12: Davide bloccato nel profilo cliente su telefono)
 need(W('mobtop.js').includes('data-mt="account"') && W('mobtop.js').includes('mobCli'), 'Esci: avatar account in barra superiore cliente/pro telefono');
 need(/data-a="out"/.test(W('account.js')) && /Esci e cambia account|Esci/.test(W('account.js')), 'Esci: finestra account con «Esci» (account.js)');
@@ -27,6 +30,9 @@ need(/mmOut/.test(W('mobtop.js')), 'Esci: voce «Esci» nel menu ☰ del pro su 
 
 // Ogni video compresso prima di partire (Davide 25/12)
 need(/VIDSHRINK\.wrap\(sb\)/.test(W('chat.js')) && /VIDSHRINK\.smart\(/.test(W('vidup.js')) && W('vendor/mediabunny/mediabunny-1.66.8.js').length > 5e5, 'Video: compressione di ogni video prima del caricamento (vidshrink.js smart/wrap)');
+
+// Tutto ciò che il cliente segna resta (Davide 27/12)
+need(/src="\/savelive\.js/.test(idx) && idx.indexOf('/savelive.js') < idx.indexOf('/train.js') && /pagehide/.test(W('savelive.js')), 'Salvataggio automatico: savelive.js caricato prima di train.js');
 
 // Vedi come cliente (PR 225)
 need(/src="\/viewas\.js/.test(idx), 'Vedi come cliente: viewas.js caricato in index.html');
