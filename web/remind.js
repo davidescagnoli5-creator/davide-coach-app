@@ -132,13 +132,13 @@
     const fail = (m, no) => { flying.delete(row.slot); if (!no) { if (!was) toast(`+${ml} ml segnati nel telefono: arrivano al coach appena torna la connessione`); return true; } qDel(row); Lg = Lg.filter(l => l !== tmp).concat(old); draw(); toast(`Acqua non segnata (${ml} ml): ${m}. Riprova.`); return false; };
     try {
       if (!row.reminder_id) { // nessun promemoria acqua ancora: lo creo in pausa per agganciare il registro (uno solo anche con tocchi ravvicinati)
-        if (!mkW) mkW = Promise.resolve(sb.from('client_reminders').insert(Object.assign({ user_id: me.id, kind: 'water', active: false, days: [1, 2, 3, 4, 5, 6, 7] }, DEF.water)).select().single()).then(c => { if (c.error) throw c.error; if (!R.some(x => x.id === c.data.id)) R.push(c.data); return c.data; }).finally(() => { mkW = null; });
+        if (!mkW) mkW = Promise.resolve(sb.from('client_reminders').insert(Object.assign({ user_id: me.id, kind: 'water', active: false, days: [1, 2, 3, 4, 5, 6, 7] }, DEF.water)).select().single()).then(c => { if (c.error) throw Object.assign(c.error, { status: c.status }); if (!R.some(x => x.id === c.data.id)) R.push(c.data); return c.data; }).finally(() => { mkW = null; });
         tmp.reminder_id = row.reminder_id = (await mkW).id;
       }
       const r = await sb.from('client_reminder_log').upsert(row, { onConflict: 'reminder_id,day,slot' }).select().single();
-      if (r.error) return fail(r.error.message, !!r.error.code);
+      if (r.error) return fail(r.error.message, !!(r.error.code || r.status)); // status 0 = nessuna rete: resta in coda; il server ha risposto no: si dice e si toglie
       flying.delete(row.slot); qDel(row); Lg = Lg.filter(l => l !== tmp && l.id !== r.data.id).concat(r.data); draw(); if (!window.SEGNATO) toast(`+${ml} ml segnati`); return true;
-    } catch (e) { return fail(e.message || 'rete assente', !!e.code); }
+    } catch (e) { return fail(e.message || 'rete assente', !!(e.code || e.status)); }
   }
   let mkW = null, lastMan = 0;
   /* «2» nella casella dei ml di solito vuol dire 2 litri: lo chiedo invece di segnare 2 ml */
