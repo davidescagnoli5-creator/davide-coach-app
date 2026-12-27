@@ -94,6 +94,9 @@ const cnt = (p, s) => p.evaluate(s => { const e = document.querySelector(`[data-
     // il cliente risponde: alla riapertura il coach vede gli stessi numeri
     Object.assign(db.client_reminder_log[0], { status: 'done', amount_ml: 250 }); await p.evaluate(c => COACHAPP.open(c, 'sum'), C0); await p.waitForTimeout(500); await p.evaluate(c => COACHAPP.open(c, 'dia'), C0); await p.waitForTimeout(2000); ok(await cnt(p, 'now') === 2, T + ': dopo l\'OK del cliente il conteggio scende', await cnt(p, 'now'));
     ok(!o.w.some(x => x.t === 'client_reminder_log'), T + ': nessuna scrittura'); const E = (p._errs || []).filter(e => !/postgres_changes/.test(e)); ok(!E.length, T + ': nessun errore JavaScript', E); await p.context().close(); };
-  await Promise.all(V.flatMap(v => [cliente(v), coach(v)]));
+  // rete lenta: il numero viene contato prima che remocc.js sia arrivato, gli scaduti devono restare fuori lo stesso
+  const lento = async v => { const p = await page(b, { role: 'client', ...v }); await prep(p); await withDb(p.context(), seed(), { w: [] }); await p.route('**/remocc.js*', async r => { await new Promise(f => setTimeout(f, 4000)); r.continue(); });
+    await p.goto(O + '/#oggi', { waitUntil: 'commit' }); await p.waitForFunction(() => window.NB && NB.ready && window.REMOCC, null, { timeout: 40000 }); await p.waitForTimeout(500); const n = await nums(p); ok(n.nb === 4, 'cliente ' + v.n + ': rete lenta, gli scaduti non entrano nel numero', n); await p.context().close(); };
+  await Promise.all([...V.flatMap(v => [cliente(v), coach(v)]), lento(V[0])]);
   await b.close(); srv.close(); console.log(bad ? `\n${bad} controlli falliti` : '\nTutto OK'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.log('ERR eccezione ' + e.stack); process.exit(1); });
