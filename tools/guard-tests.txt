@@ -129,3 +129,4 @@ pasti-due
 clienti-attivi
 link-chat
 spunte-vecchie
+storico-note
