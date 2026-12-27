@@ -155,14 +155,16 @@
   async function listNotifs() {
     const { sb, me } = dc(); if (!sb || !me) return [];
     const { data, error } = await sb.from('notifications').select('id,category,title,body,url,ref,read_at,created_at').eq('user_id', me.id).order('created_at', { ascending: false }).limit(30);
-    return error ? [] : (data || []);
+    if (error) return []; const RO = window.REMOCC, Lg = window.REMIND && REMIND.log ? REMIND.log() : [];
+    // promemoria: solo quelli di oggi ancora senza risposta; scaduti e confermati stanno in Notifiche, ognuno col suo giorno
+    return (data || []).filter(n => { const o = RO && !isPro() && RO.parse(n.ref); return !o || (o.day === RO.today() && !Lg.some(l => l.reminder_id === o.rid && l.slot === o.slot && (l.status === 'done' || l.status === 'skip'))); });
   }
   async function markRead(ids) {
     if (!window.NB || !NB.markRead) return;
     if (!(await NB.markRead(ids && ids.length ? ids : null))) toast('Non riesco a segnarle come lette. Riprova tra poco.');
     refreshUnread(); if (window.NB && NB.notifySync) NB.notifySync();
   }
-  const when = ts => { try { return new Date(ts).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+  const when = ts => { try { return new Date(ts).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
 
   // upsert iscrizione: se il database non ha ancora le colonne nuove (last_seen_at/platform) ripiega senza, niente toast
   let noLS = false; try { noLS = localStorage.getItem('pushNoLS') === '1'; } catch (e) {}
@@ -298,8 +300,8 @@
       const nbN = window.NB ? NB.total() : 0;
       o.innerHTML = `<div class="bx" role="dialog" aria-label="Notifiche"><div class="pshH"><b>Notifiche</b><button type="button" id="pshX2" aria-label="Chiudi">✕</button></div>
         ${isPro() ? `<p>Nel segnalino: <b>${nbN}</b>. <button type="button" class="chip" id="pshBell">Scegli cosa conta nel segnalino</button></p>` : ''}
-        ${notifs.length ? `<div class="pshList">${notifs.map(n => `<button type="button" class="pshIt${n.read_at ? '' : ' unread'}" data-nid="${n.id}" data-url="${esc(n.url || '/')}" data-ref="${esc(n.ref || '')}"><b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ''}<small>${esc(when(n.created_at))}</small></button>`).join('')}</div>
-          ${notifs.some(n => !n.read_at) ? '<button type="button" class="btn ghost" id="pshAllRead">Segna tutte come lette</button>' : ''}`
+        ${notifs.length ? `<div class="pshList">${notifs.map(n => `<button type="button" class="pshIt${n.read_at ? '' : ' unread'}" data-nid="${n.id}" data-url="${esc(n.url || '/')}" data-ref="${esc(n.ref || '')}"><b>${esc((window.REMOCC && REMOCC.title(n)) || n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ''}<small>${esc(when(n.created_at))}</small></button>`).join('')}</div>
+          ${!isPro() && window.REMOCC ? '<button type="button" class="btn ghost" id="pshRem">Promemoria scaduti e storico</button>' : ''}${notifs.some(n => !n.read_at) ? '<button type="button" class="btn ghost" id="pshAllRead">Segna tutte come lette</button>' : ''}`
         : '<p>Nessuna notifica per ora. Qui trovi piani, risposte del coach, check-in e promemoria.</p>'}
         ${st.can ? `<p>Le notifiche sono attive di default su telefono, tablet e desktop: ricevi un avviso anche ad app chiusa. Il numero sull'icona conta quelle non ancora viste. Di base la notifica mostra anche il contenuto (testo, dati dell'attività): se non vuoi che si legga a telefono bloccato, spegni «Mostra il contenuto nella notifica».</p>
           <label class="pshSw"><input type="checkbox" id="pshOn" ${st.on ? 'checked' : ''}><span>${st.on ? 'Attive su questo dispositivo' : 'Disattivate'}</span></label>
@@ -331,9 +333,11 @@
         await markRead([+b.dataset.nid]); o.remove();
         const raw = (b.dataset.url || '').split('#')[1] || '', h = raw.split(/[?&]/)[0]; /* r209: notifica di un questionario preciso → apre quel questionario */
         { const xf = /[?&]xf=(\d+)/.exec(b.dataset.url || '') || /^formdone:(\d+)/.exec(b.dataset.ref || ''); if (xf) { try { sessionStorage.setItem('xfOpen', xf[1]); } catch (e) {} if (h === 'anamnesi' && location.hash === '#anamnesi' && window.XFORMS) { sessionStorage.removeItem('xfOpen'); XFORMS.open(xf[1]); } } }
+        { const r = window.REMOCC && !isPro() && REMOCC.parse(b.dataset.ref); if (r && window.REMIND) return REMIND.sheet(r.rid, r.slot, r.day); } // proprio quel giorno e quell'ora
         if (window.NLINK) return NLINK.open(b.dataset.url || ('/#' + h), b.dataset.ref || ''); /* r213: dentro l'elemento preciso */
         if (h) location.hash = '#' + h;
       });
+      const rh = o.querySelector('#pshRem'); if (rh) rh.onclick = () => { o.remove(); try { sessionStorage.setItem('roGo', '1'); } catch (e) {} location.hash = '#notifiche'; };
       const ar = o.querySelector('#pshAllRead'); if (ar) ar.onclick = async () => { await markRead(null); await paint('Tutte segnate come lette.'); };
       const t = o.querySelector('#pshTest'); if (t) t.onclick = async () => { t.disabled = true; t.textContent = 'Invio…'; await paint(await test()); };
       o.querySelector('#pshX').onclick = () => o.remove();
@@ -380,7 +384,7 @@
     }
     if (sb && !rtChan) {
       rtChan = sb.channel('push-notif-' + me.id)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${me.id}` }, m => { refreshUnread(); if (window.NB && NB.notifySync) NB.notifySync(); if (m && m.eventType === 'INSERT') dispatchEvent(new Event('dc-notif')); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${me.id}` }, m => { refreshUnread(); if (window.NB && NB.notifySync) NB.notifySync(); if (m && m.eventType === 'INSERT') dispatchEvent(new Event('dc-notif')); dispatchEvent(new Event('dc-notif-any')); })
         .subscribe();
     }
     if (!document.hidden) clearBadge();

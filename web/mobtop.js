@@ -217,6 +217,6 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
   addEventListener('dc-msg-badge', paint);
   addEventListener('dc-photo', () => setTimeout(paint, 300));
   addEventListener('dc-auth', () => setTimeout(paint, 300));
-  setInterval(paint, 2000);
+  setInterval(paint, 2000); addEventListener('dc-nb', paint); // il numero cambia subito, senza aspettare il giro
   paint();
 })();

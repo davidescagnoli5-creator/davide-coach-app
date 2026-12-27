@@ -255,10 +255,18 @@
   };
   let genT = null;
   NB.notifySync = () => { clearTimeout(genT); genT = setTimeout(genSync, 250); };
+  /* r347 (Tiziano 27/12): i promemoria di acqua e integratori dei giorni passati non sono più cose da fare: stanno tra gli scaduti, con il loro
+     numero, e non nel numero rosso. Stessa regola nella funzione push per il numero sull'icona. */
+  const past = ref => { const o = /^rem:\d+:(\d{4}-\d\d-\d\d):/.exec(ref || ''); return !!o && o[1] < new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }); }; // qui e non in remocc.js: con la rete lenta il conto parte prima che quel file arrivi
+  const live = L => L.filter(n => !past(n.ref) && !(window.REMOCC && REMOCC.closed(n.ref)) && !(answered[n.ref] > Date.now() - 15000));
+  const answered = {}; // appena risposte qui: fuori dal numero subito, anche se la lettura arriva prima della scrittura
+  NB.answered = ref => { answered[ref] = Date.now(); if (((dc().prof || {}).role) !== 'pro' && cliRows) { cliRows = live(cliRows); NB.clientNotif = cliRows.length; NB.resync(); NB.set('notifiche', NB.total()); dispatchEvent(new CustomEvent('dc-nb', { detail: { total: NB.total() } })); } NB.notifySync(); setTimeout(() => NB.notifySync(), 2500); };
+  NB.unanswered = ref => { delete answered[ref]; NB.notifySync(); };
   async function genSync() {
     const { sb, me } = dc(); if (!sb || !me) return;
-    const { data, error } = await sb.from('notifications').select('url,created_at').eq('user_id', me.id).is('read_at', null).order('created_at', { ascending: false }).limit(500);
+    const { data: all, error } = await sb.from('notifications').select('url,ref,created_at').eq('user_id', me.id).is('read_at', null).order('created_at', { ascending: false }).limit(500);
     if (error) { setTimeout(() => NB.notifySync(), 3000); return; }
+    const data = live(all || []);
     if (((dc().prof || {}).role) === 'pro') {
       const from = new Date(Date.now() - 30 * 864e5).toISOString();
       // i messaggi restano fuori: hanno la loro voce per conversazione
