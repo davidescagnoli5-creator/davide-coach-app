@@ -130,3 +130,4 @@ clienti-attivi
 link-chat
 spunte-vecchie
 storico-note
+settimana-registrata
