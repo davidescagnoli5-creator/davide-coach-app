@@ -211,7 +211,10 @@
   const wkGo = (key, d, n, start) => { const k = wkSel(key, start, n); SEL[key] = d === 0 ? weekIdx(start, n) : Math.max(0, Math.min(n - 1, k + d)); dispatchEvent(new CustomEvent('dc-week', { detail: { key, k: SEL[key] } })); };
   document.addEventListener('click', e => { const b = e.target.closest('[data-wkb]'); if (!b) return; const bar = b.closest('.wkbar'); wkGo(b.dataset.wkb, +b.dataset.d, +bar.dataset.wkn, bar.dataset.wks); });
   let tx = null, ty = 0, tEl = null;
-  document.addEventListener('touchstart', e => { const el = e.target.closest('[data-wkarea]'); if (!el) return; const t = e.touches[0]; tx = t.clientX; ty = t.clientY; tEl = el; }, { passive: true });
+  /* r339 (Mirko 27/12): chi scorre lo storico di un esercizio o una riga scorrevole non cambia settimana. Prima passava dalla settimana 1
+     alla 6 senza accorgersene. La settimana si cambia con le frecce o scorrendo fuori da esercizi e righe scorrevoli. */
+  const noWkSwipe = (n, top) => { for (; n && n !== top; n = n.parentElement) { if (n.matches('.tr-ex,[data-ht]')) return true; if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; } return false; };
+  document.addEventListener('touchstart', e => { tx = null; tEl = null; const el = e.target.closest('[data-wkarea]'); if (!el || noWkSwipe(e.target, el)) return; const t = e.touches[0]; tx = t.clientX; ty = t.clientY; tEl = el; }, { passive: true });
   document.addEventListener('touchend', e => { if (tx == null || !tEl) return; const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty; const el = tEl; tx = null; tEl = null;
     if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * .7 || e.target.closest('input,textarea,select,.tl,iframe,video')) return;
     const bar = el.querySelector('.wkbar'); if (bar) wkGo(bar.dataset.wkswipe, dx < 0 ? 1 : -1, +bar.dataset.wkn, bar.dataset.wks); }, { passive: true });
