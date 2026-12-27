@@ -20,6 +20,9 @@ need(/typeof u === 'string'/.test(exlib.match(/const urlOf[^\n]*/)?.[0] || ''), 
 need(/\.tr-ex,\.tr-fold,\.tr-tiles,\.tr-tile,\[data-pt-keep\]/.test(pagetop), 'pagetop.js non sposta né cancella pulsanti dentro gli esercizi ([data-pt-keep])');
 need(!/gate\(live, function \(\) \{ return network\(input, init, info, timeoutMs\)/.test(perf), 'perf.js: le letture senza cache non restano in coda dietro ai rinfreschi (blocchi bianchi)');
 
+// Vocali in chat (Davide 27/12)
+need(/closest\('\.tr-vid \[data-play\]'\)/.test(exlib), 'Vocali in chat: il lettore dei video esercizi non tocca il tasto ▶ dei vocali (exlib.js)');
+
 // Esci sempre raggiungibile (18/12: Davide bloccato nel profilo cliente su telefono)
 need(W('mobtop.js').includes('data-mt="account"') && W('mobtop.js').includes('mobCli'), 'Esci: avatar account in barra superiore cliente/pro telefono');
 need(/data-a="out"/.test(W('account.js')) && /Esci e cambia account|Esci/.test(W('account.js')), 'Esci: finestra account con «Esci» (account.js)');

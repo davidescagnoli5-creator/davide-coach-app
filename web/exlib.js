@@ -484,7 +484,7 @@ const fs = '<button type="button" class="tr-fs" data-fs aria-label="Schermo inte
 /* anteprima leggera: immagine del video + play; il lettore (iframe) si carica solo al tocco */
 const poster = (src, img, name) => `<div class="tr-vid">${fs}<button type="button" class="tr-pl" data-play="${esc(src)}" aria-label="Guarda il video ${esc(name)}"><img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'"><span>▶</span></button></div>`;
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-play]'); if (!b) return;
+  const b = e.target.closest('.tr-vid [data-play]'); if (!b) return; // solo i video degli esercizi: data-play c'è anche sul ▶ dei vocali in chat (27/12)
   const f = document.createElement('iframe'); f.src = b.dataset.play; f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'; f.allowFullscreen = true; f.title = b.getAttribute('aria-label') || 'Video';
   b.replaceWith(f);
 });

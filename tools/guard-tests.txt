@@ -134,3 +134,4 @@ notifica-chat
 concluso-fatto
 settimana-registrata
 salva-tutto
+vocali-chat
