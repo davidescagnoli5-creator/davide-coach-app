@@ -1,7 +1,7 @@
 // Video dalla fotocamera nelle chat, come su WhatsApp (Davide 25/12): singole, gruppi, chat flottanti, Community.
 // Fotocamera finta di Chromium: registrazione, caricamento e riproduzione sono veri; Supabase è finto ma conserva i file.
 // node tools/screens/video-chat.js
-const { serve, page, PRO } = require('./mock'); const { chromium } = require('playwright'); const fs = require('fs');
+const { serve, page, PRO } = require('./mock'); const { chromium } = require('playwright'); const fs = require('fs'), os = require('os'), path = require('path');
 let fail = 0; const ok = (c, m, x) => { console.log((c ? 'OK  ' : 'ERR ') + m + (!c && x !== undefined ? ' → ' + JSON.stringify(x) : '')); if (!c) fail++; };
 const CL0 = '00000000-0000-4000-8000-000000000100', OUT = __dirname + '/out';
 const SP = [{ id: 1, pro_id: PRO, name: 'Percorso con Davide', icon: '👥', sort: 1, descr: '', can_write: true, can_comment: true, locked: false, mode: 'open', comments: true }];
@@ -62,7 +62,7 @@ async function solo(b, origin, role, w) {
   ok(await p.locator(O).count() === 0 && await camOff(p) && S.rows.filter(x => x[1].kind === 'file').length === 2, T + '«Elimina» chiude e non manda nulla');
   await p.click('#chCam'); await p.waitForSelector(`${O} [data-v="rec"]:not([disabled])`); await p.evaluate(() => window.__nativeBack()); await p.waitForTimeout(400); ok(await p.locator(O).count() === 0 && await camOff(p), T + 'indietro senza video: si chiude e la fotocamera si spegne');
   // graffetta con un video dalla galleria: stessa bolla; foto e documenti come prima
-  const f = Object.values(S.files)[0]; await p.setInputFiles('#chF', { name: 'galleria.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(27 * 1024 * 1024, 7) }); await p.waitForFunction(() => !document.querySelector('#chMs .vcT')); await p.waitForTimeout(300);
+  const f = Object.values(S.files)[0]; const gal = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vc-')), 'galleria.mp4'); fs.writeFileSync(gal, Buffer.alloc(27 * 1024 * 1024, 7)); /* da file: passarlo in memoria prende 8-10 s con più test insieme e scade */ await p.setInputFiles('#chF', gal); await p.waitForFunction(() => !document.querySelector('#chMs .vcT')); await p.waitForTimeout(300);
   ok(S.rows.some(x => /galleria/.test(x[1].file_name || '')), T + 'graffetta: video oltre 25 MB non più rifiutato');
   await p.setInputFiles('#chF', { name: 'foto.png', mimeType: 'image/png', buffer: fs.readFileSync(__dirname + '/../../web/icon-192.png') }); await p.waitForTimeout(900); ok(S.rows.some(x => x[1].file_type === 'image/png') && await p.locator('#chMs img[data-fp]').count() === 1, T + 'graffetta: le foto funzionano come prima');
   const errs = (p._errs || []).filter(e => !/realtime|postgres_changes/.test(e)); ok(!errs.length, T + 'nessun errore JS', errs); await p.context().close();

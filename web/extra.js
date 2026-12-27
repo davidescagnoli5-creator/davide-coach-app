@@ -730,6 +730,9 @@
   window.XFORMS = { fill: a => fillForm(a), open: openAsg, reload: async () => { await loadA(); drawA(); } };
   function fillForm(a) {
     const pv = a.status === 'preview', ro = a.status === 'done'; const ans = JSON.parse(JSON.stringify(a.answers || {}));
+    // risposte date e non ancora arrivate al server (rete assente, app chiusa subito): si riprendono da qui
+    const lvN = 'q:' + a.id, lvOn = !pv && !ro && !!a.id && !isPro() && !!window.SAVE; if (lvOn) { const l = SAVE.get(lvN); if (l && l.ans) Object.assign(ans, l.ans); } else if (ro && a.id && window.SAVE && SAVE.get(lvN)) SAVE.drop(lvN);
+    const lvPut = () => { if (lvOn) SAVE.put(lvN, { at: Date.now(), ans }); }; let lvV = 0;
     const o = overlay(`<h2>${pv ? 'Anteprima · ' : ''}${esc(a.title)}</h2>${a.period_key && window.CHECKIN ? `<p class="note" style="color:var(--ink);font-size:15px;font-weight:800;opacity:1">${esc(periodTxt(a))} · ${esc(CHECKIN.countsLabel(a.questions || []))}</p>` : ''}${pv ? '<p class="note" style="color:var(--blu)">Così lo vede il cliente. Prova pure a rispondere: niente viene salvato.</p>' : ''}${a.intro ? `<p class="note" style="color:var(--ink);font-weight:600;opacity:1">${esc(a.intro)}</p>` : ''}<div id="xFF"></div>
       <div class="xft"><button type="button" class="chip" data-close>Chiudi</button>${ro || pv ? '' : '<span class="note" id="xAuto" aria-live="polite"></span><button type="button" class="chip" id="xDr">Salva e continua dopo</button><button type="button" class="btn" id="xSend">Invia al coach</button>'}</div>`);
     const QS = a.questions || []; const byId = QX.byIdOf(QS);
@@ -753,19 +756,19 @@
         const path = `${me.id}/${prof.pro_id || a.pro_id}/forms/${a.id}/${Date.now()}_${safe(f.name)}`;
         const up = await sb.storage.from('files').upload(path, f, { contentType: f.type || 'application/octet-stream' }); if (up.error) throw up.error; return { path, name: f.name, type: f.type || '' }; };
       let autoT = null;
-      const autoSave = () => { if (pv || ro || !a.id) return; clearTimeout(autoT); autoT = setTimeout(async () => { const el=o.querySelector('#xAuto'); try { await save('draft'); a.answers=payload(); a.status='draft'; syncA(a); if(el)el.textContent='Bozza salvata automaticamente'; } catch(e) { if(el)el.textContent='Bozza non salvata: '+(e.message||e); } }, 900); };
-      B = QX.bind(o.querySelector('#xFF'), ans, { qs: QS, onChange: () => { refresh(); autoSave(); }, upload, toast });
+      const autoSave = () => { if (pv || ro || !a.id) return; clearTimeout(autoT); autoT = setTimeout(async () => { const el=o.querySelector('#xAuto'), v0=lvV; if (a.status==='done') return; try { await save('draft'); if (v0===lvV&&lvOn) SAVE.drop(lvN); a.answers=payload(); a.status='draft'; syncA(a); if(el)el.textContent='Bozza salvata automaticamente'; } catch(e) { if(el)el.textContent=lvOn?'Bozza conservata nel telefono: arriva al coach appena torna la rete':'Bozza non salvata: '+(e.message||e); } }, 900); };
+      B = QX.bind(o.querySelector('#xFF'), ans, { qs: QS, onChange: () => { lvV++; lvPut(); refresh(); autoSave(); }, upload, toast });
     }
     refresh();
     const payload = () => QX.payload(QS, ans); // le risposte delle domande disattivate non vengono salvate
     const save = async status => { const { sb } = dc(); return q(sb.from('form_assign').update({ answers: payload(), status, questions: QS, intro: a.intro || '', title: a.title }).eq('id', a.id)); };
     o.addEventListener('click', async e => { const t = e.target.closest('button'); if (!t) return;
-      if (t.id === 'xDr') { try { await save('draft'); a.answers = payload(); a.status = 'draft'; o.remove(); drawA(); toast('Salvato: puoi finire quando vuoi'); } catch (x) { toast('Non salvato: ' + (x.message || x)); } }
+      if (t.id === 'xDr') { try { await save('draft'); if (lvOn) SAVE.drop(lvN); a.answers = payload(); a.status = 'draft'; o.remove(); drawA(); toast('Salvato: puoi finire quando vuoi'); } catch (x) { toast('Non salvato: ' + (x.message || x)); } }
       if (t.id === 'xSend') { const miss = activeQs(QS, ans).filter(x => x.req && !QX.answered(x, ans[x.id], ans, byId));
         if (miss.length) { const el = o.querySelector(`[data-qid="${CSS.escape(miss[0].id)}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (el) { el.style.borderColor = '#c62828'; setTimeout(() => el.style.borderColor = '', 2500); } toast(miss[0].t === 'alloc' ? 'Distribuisci esattamente il 100%' : miss[0].t === 'contact' ? 'Inserisci almeno un campo in un contatto' : miss[0].per ? 'Rispondi per ogni voce che hai scelto' : 'Rispondi alle domande con *'); return; }
         const bad = QX.validate ? QX.validate(QS, ans) : [];
         if (bad.length) { const el = o.querySelector(`[data-qid="${CSS.escape(bad[0].id)}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (el) { el.style.borderColor = '#c62828'; setTimeout(() => el.style.borderColor = '', 2500); } toast(bad[0].msg); return; }
-        t.disabled = true; try { await save('done'); a.answers = payload(); a.status = 'done'; a.done_at = new Date().toISOString(); syncA(a); o.remove(); badgeA(); drawA(); try { dispatchEvent(new CustomEvent('dc-forms', { detail: { id: a.id } })); } catch (e) {} if (window.FOODPROF && FOODPROF.isScreening(a)) FOODPROF.afterSubmit(a); else if (window.CIRCSCR && CIRCSCR.isScreening(a)) CIRCSCR.afterSubmit(a); else toast('Inviato al coach'); } catch (x) { t.disabled = false; toast('Non inviato: ' + (x.message || x)); } } });
+        t.disabled = true; try { await save('done'); if (lvOn) SAVE.drop(lvN); a.answers = payload(); a.status = 'done'; a.done_at = new Date().toISOString(); syncA(a); o.remove(); badgeA(); drawA(); try { dispatchEvent(new CustomEvent('dc-forms', { detail: { id: a.id } })); } catch (e) {} if (window.FOODPROF && FOODPROF.isScreening(a)) FOODPROF.afterSubmit(a); else if (window.CIRCSCR && CIRCSCR.isScreening(a)) CIRCSCR.afterSubmit(a); else toast('Inviato al coach'); } catch (x) { t.disabled = false; toast('Non inviato: ' + (x.message || x)); } } });
   }
 
   /* ===================== BACHECA ===================== */
