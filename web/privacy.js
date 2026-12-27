@@ -163,7 +163,7 @@
     try { await record([[kind, true]], 'richiesta_funzione'); return true; } catch (e) { toast('Consenso non salvato: ' + (e.message || e)); return false; }
   }
   // dati sanitari lasciati nel browser (wearable, diario offline, bozze): via all'uscita e alla cancellazione
-  const LOCAL = /^(appsalute|diary:|myFoods|myPlan|trDraft:|trOld:|shop|coachCode|glbPath|avNorm:|mapOwn|dyWho|hdSent)/;
+  const LOCAL = /^(appsalute|diary:|myFoods|myPlan|trDraft:|trOld:|shop|coachCode|glbPath|avNorm:|mapOwn|dyWho|hdSent|vg:)/;
   async function clearLocal() {
     // le pagine tengono copie in memoria e le risalvano: da qui al ricaricamento quelle chiavi non si riscrivono
     try { if (!Storage.prototype.__pvSet) { const set = Storage.prototype.setItem; Storage.prototype.__pvSet = set; Storage.prototype.setItem = function (k, v) { if (window.__pvWipe && this === window.localStorage && LOCAL.test(k)) return; return set.call(this, k, v); }; } window.__pvWipe = true; } catch (e) {}

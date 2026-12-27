@@ -133,3 +133,4 @@ storico-note
 notifica-chat
 concluso-fatto
 settimana-registrata
+viaggi
