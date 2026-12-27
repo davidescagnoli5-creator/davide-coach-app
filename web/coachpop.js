@@ -80,7 +80,7 @@
     const o = box = paint(c, L), pid = dc().prof.pro_id; o.__top = top; o.__me = dc().me.id; document.body.appendChild(o);
     // «visto» solo quando lo chiude o lo apre: se ricarica con il pop-up davanti, lo ritrova
     new MutationObserver((_, ob) => { if (o.isConnected) return; ob.disconnect(); if (box === o) { box = null; } if (!o.__swap) markSeen(top); }).observe(document.body, { childList: true });
-    o.addEventListener('click', e => { if (e.target === o) return close(); const b = e.target.closest('[data-cp]'); if (!b) return;
+    o.addEventListener('click', e => { if (e.target === o) return close(); if (e.target.closest('.mpuM a[href]')) return; const b = e.target.closest('[data-cp]'); if (!b) return;
       close(); if (b.dataset.cp === 'open') { if (window.chatOpen) window.chatOpen(pid); else location.hash = '#messaggi'; } });
   }
   async function check(live) {
