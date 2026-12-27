@@ -42,7 +42,7 @@ assert.ok(pm.indexOf("update({ read_at:") < pm.indexOf('planMsgSeen: m.id'), 'pl
 assert.ok(pm.includes('NB.msgSync()') && pm.includes('dc-msg-read'), 'planmsg: badge sincronizzato');
 // r325: ordine invertito su richiesta esplicita di Davide del 25/12 (prima l'aggiornamento, appena chiuso il messaggio del coach); prova vera in pop-messaggi.js
 assert.ok(nw.includes("document.querySelector('.pmC,.mpuO')") && pm.includes('DCNEWS.busy()'), 'news: prima l\'aggiornamento, poi il messaggio');
-assert.ok(ix.includes('planmsg.js?v=20261225r327pm'), 'index cache planmsg');
+assert.ok(ix.includes('planmsg.js?v=20261227r337lk'), 'index cache planmsg');
 assert.ok(nw.includes('dcNewsBx') && nw.includes('overflow-y:auto') && nw.includes('dcNewsX'), 'news: popup scorrevole, chiusura sempre visibile');
 assert.ok(nw.includes('safeImg') && nw.includes('safeHref') && nw.includes('data-news-link'), 'news: immagini e link sezione supportati e sicuri');
 assert.ok(nw.includes('@media(min-width:700px)'), 'news: desktop centrato, telefono foglio basso');
