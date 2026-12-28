@@ -147,13 +147,14 @@
   // Prima contava tutti gli eventi 30 giorni mai segnati visti (402) e, prima del caricamento, solo i messaggi letti in memoria (1).
   const floorAt = () => Math.max(seenAt(), new Date(new Date().toDateString()).getTime());
   // quante mini notifiche nuove contano nel numero rosso (solo i gruppi scelti dal coach)
-  function count() {
+  function count(from) {
     if (!isPro() || !GR.some(g => gcfg(g[0]).badge && !gcfg(g[0]).off)) return 0;
-    const s = floorAt(); return all().filter(e => { const g = GOF[e.kind]; return g && !gcfg(g).off && gcfg(g).badge && new Date(e.at) > s; }).length;
+    const s = Math.max(floorAt(), from || 0); return all().filter(e => { const g = GOF[e.kind]; return g && !gcfg(g).off && gcfg(g).badge && new Date(e.at) > s; }).length;
   }
   // mini notifiche nuove nei gruppi visibili, a prescindere dal numero rosso: è il numeretto dentro la sezione Mini notifiche
-  function unseen() {
+  function unseen(from) { // from: solo quelle arrivate dopo l'ultima apertura della campanella (nbadge.js)
     if (!isPro()) return 0;
+    if (from) { const s = Math.max(floorAt(), from); return all().filter(e => { const g = GOF[e.kind]; return g && !gcfg(g).off && new Date(e.at) > s; }).length; }
     if (!loadedAt && !EV.length) return +localStorage.getItem('miniUnseen:' + (coachUid || '')) || 0; const s = floorAt(); const n = all().filter(e => { const g = GOF[e.kind]; return g && !gcfg(g).off && new Date(e.at) > s; }).length; try { localStorage.setItem('miniUnseen:' + (coachUid || ''), n); } catch (e) {} return n;
   }
   const poke = () => { if (window.NB && NB.poke) NB.poke(); };
@@ -162,7 +163,7 @@
     coachUid = d.me.id; EV = []; loadedAt = 0;
     // ultime mini notifiche viste: subito dal telefono/PC (IndexedDB), le nuove arrivano in sottofondo
     if (window.SWR) { const u = coachUid; window.SWR.get('mini:' + u).then(c => { if (c && c.length && coachUid === u && !loadedAt && !EV.length) { EV = c; poke(); redrawIfOpen(); } }).catch(() => {}); }
-    if (window.NB) { NB.extra = () => count(); NB.miniCount = () => unseen(); }
+    if (window.NB) { NB.extra = f => count(f); NB.miniCount = f => unseen(f); }
     load(true).then(poke);
     if (!rt) rt = d.sb.channel('mini-' + d.me.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mini_events', filter: `pro_id=eq.${d.me.id}` }, p => { if (p.new && !EV.some(e => e.id === p.new.id)) { EV.unshift(p.new); poke(); redrawIfOpen(); } })
@@ -270,5 +271,5 @@
     else if (e.target.matches('[data-mnp]')) { flt.p = e.target.value; paint(box); }
   });
 
-  window.MINI = { draw, count, unseen, load, device, _state: () => ({ on, S, EV }) };
+  window.MINI = { draw, count, unseen, lastAt: () => { const e = all()[0]; return e ? new Date(e.at).getTime() : 0; }, load, device, _state: () => ({ on, S, EV }) };
 })();

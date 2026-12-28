@@ -3,7 +3,7 @@
    - La stima non si salva da sola: il cliente la vede, corregge grammi e alimenti, poi salva. Senza AI o senza consenso foto e vocale si salvano lo stesso.
    - Una riga food_diary kind 'food': kcal/p/c/f, data.ingredients (alimento e grammi), data.ai (stima e vocale trascritto), data.media [{k:'img'|'aud', p:percorso}].
    - File nel bucket privato 'media', cartella {id cliente}/diary/: li leggono solo il cliente e il suo coach. Nessuna tabella nuova.
-   window.MEALAI = { btns(attr), open({meal, day, meta, plan, start, row}), media(row), live(root), drop(row) } */
+   window.MEALAI = { btns(attr), open({meal, day, meta, plan, start, row}), media(row), report(row), live(root), drop(row) } */
 (() => {
   if (window.MEALAI) return;
   const dc = () => window.DC || {};
@@ -31,6 +31,9 @@
 .pfvQ{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:10px;font-size:14px}.pfvC{display:grid;gap:8px;margin-top:8px}.pfvC label{display:flex;gap:10px;align-items:center;margin:0;min-height:40px;cursor:pointer}.pfvO .pfvC input{width:20px;height:20px;min-height:0;margin:0;flex:none}
 .pfvE{color:var(--tx-err,#c62828);font-weight:700}.pfvB{display:grid;gap:8px;margin-top:14px}.pfvB .btn{width:100%;min-height:50px;margin:0}
 .pfvS{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center}.pfvS button.im{width:58px;height:58px;padding:0;border:0;border-radius:12px;overflow:hidden;background:var(--ice);cursor:zoom-in}.pfvS button.im img{width:100%;height:100%;object-fit:cover;display:block}.pfvS audio{height:40px;max-width:260px;flex:1 1 190px;min-width:0}.pfvS .pfvL{flex:1 1 240px}.pfvS q{display:block;width:100%;font-size:12.5px;color:var(--mut);quotes:none}
+.pfvK{margin-top:8px;max-width:760px}.pfvK .pfvS{margin:0 0 8px}.pfvK .pfvS button.im{width:88px;height:88px}.pfvK q{display:block;width:100%;quotes:none;font-size:13.5px;line-height:1.45;color:inherit;overflow-wrap:anywhere}.pfvK small{color:var(--mut);display:block}.pfvK .s{margin:0 0 8px}.pfvK p{margin:8px 0 0;font-size:13.5px;line-height:1.45}
+.pfvK .v{border:1px solid var(--line);border-radius:14px;padding:10px 12px}.pfvK .h,.pfvK .d,.pfvK .t{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:space-between}.pfvK .c{font-size:12px;font-weight:700;border-radius:99px;padding:3px 10px;background:var(--ice)}.pfvK .c.bassa{background:#fff3e0;color:#8d5a00}
+.pfvK .d{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:14px}.pfvK .d span{color:var(--mut);font-size:13px}.pfvK .i{display:grid;grid-template-columns:minmax(0,1fr) 56px 70px;gap:8px;padding:6px 0;font-size:14px;border-top:1px solid var(--line)}.pfvK .i.in{border-top:0;padding:4px 0 4px 10px}.pfvK .i .n{overflow-wrap:anywhere}.pfvK .i .q{text-align:right;white-space:nowrap}.pfvK .t{justify-content:flex-start;border-top:1px solid var(--line);margin-top:4px;padding-top:8px;font-size:14px}
 .pfvZ{position:fixed;inset:0;z-index:95;background:rgba(5,8,14,.92);display:flex;align-items:center;justify-content:center;padding:10px}.pfvZ img{max-width:100%;max-height:100%;object-fit:contain}.pfvZ button{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:12px;width:44px;height:44px;border:0;border-radius:99px;background:#fff;color:#0b1b2b;font-size:20px;cursor:pointer}
 .pfvW{display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:700}.pfvW i{width:22px;height:22px;border-radius:99px;border:3px solid var(--line);border-top-color:var(--blu);animation:pfvSp 1s linear infinite}@keyframes pfvSp{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.pfvW i{animation-duration:3s}}`;
   document.head.appendChild(st);
@@ -75,11 +78,34 @@
   }
 
   // parole del vocale capite male e corrette dall'AI con la foto e il resto della frase: si vedono sempre, così il cliente può smentirle
+  const CONF = { alta: 'Stima affidabile', media: 'Stima discreta', bassa: 'Stima approssimativa' };
   const fixT = (L, own) => { const X = (Array.isArray(L) ? L : []).filter(x => x && x.da && x.a).slice(0, 6); if (!X.length) return ''; const t = X.map(x => `«${esc(String(x.da).slice(0, 60))}» come <b>${esc(String(x.a).slice(0, 60))}</b>`).join(', '); return own ? `<p class="note" data-fix>Ho inteso ${t}. Se non è così scrivilo qui sotto e tocca «Ricalcola».</p>` : `<br>Inteso ${t}`; };
   function media(r) {
     const d = (r && r.data) || {}, M = (Array.isArray(d.media) ? d.media : []).filter(x => x && okP(x.p)); const said = d.ai && d.ai.heard;
     if (!M.length && !said) return '';
     return `<div class="pfvS">${M.filter(x => x.k === 'img').map(x => `<button type="button" class="im" data-pfz="${esc(x.p)}" aria-label="Apri la foto del pasto"><img data-pfi="${esc(x.p)}"${srcOf(x.p)} alt="Foto del pasto"></button>`).join('')}${M.filter(x => x.k === 'aud').map(x => player(`preload="none" data-pfu="${esc(x.p)}"${srcOf(x.p)}`, x.d)).join('')}${said ? `<q>🎤 «${esc(String(said).slice(0, 400))}»${fixT(d.ai.fix)}</q>` : ''}</div>`;
+  }
+  /* r354 (Davide 28/12): nel diario visto dal professionista c'è tutto quello da cui è nata la stima e tutto quello che l'AI ha valutato,
+     già aperto: foto, vocali con la loro trascrizione, nota del cliente, alimenti con grammi e calorie, affidabilità, dubbi, correzioni. */
+  function report(r) {
+    const d = (r && r.data) || {}, a = d.ai || {}, M = (Array.isArray(d.media) ? d.media : []).filter(x => x && okP(x.p)), I = Array.isArray(a.items) ? a.items : [], RP = Array.isArray(d.repl) ? d.repl : [];
+    if (!M.length && !a.heard && !a.note && !I.length && !RP.length) return '';
+    const im = M.filter(x => x.k === 'img'), au = M.filter(x => x.k === 'aud'), V = Array.isArray(a.voices) && a.voices.length === au.length && au.length > 1 ? a.voices : null, say = t => t ? `<q>«${esc(String(t).slice(0, 1500))}»</q>` : '';
+    const kc = x => (+((x.per100 || {}).kcal) || 0) * (+x.g || 0) / 100, tens = n => Math.round(n / 10) * 10, now = +r.kcal || I.reduce((t, x) => t + kc(x), 0), k = +a.kcal0 > 0 ? now / a.kcal0 : 1, dish = x => String(x.dish || '');
+    const src = x => x.src === 'me' ? 'scelto dal cliente' : x.src === 'crea' ? 'valori CREA' : 'valori stimati dall\'AI', fx = fixT(a.fix).replace('<br>', '');
+    return `<div class="pfvK" data-pfk>
+      ${im.length ? `<div class="pfvS">${im.map(x => `<button type="button" class="im" data-pfz="${esc(x.p)}" aria-label="Apri la foto del pasto"><img data-pfi="${esc(x.p)}"${srcOf(x.p)} alt="Foto del pasto"></button>`).join('')}</div>` : ''}
+      ${au.map((x, i) => `<div class="pfvS">${player(`preload="none" data-pfu="${esc(x.p)}"${srcOf(x.p)}`, x.d)}${V ? say(V[i]) : ''}</div>`).join('')}
+      ${!V && a.heard ? `<div class="s"><small>${au.length > 1 ? 'Trascrizione dei vocali' : 'Trascrizione del vocale'}</small>${say(a.heard)}</div>` : ''}${fx ? `<p class="note">${fx}</p>` : ''}
+      ${a.note ? `<div class="s"><small>Scritto dal cliente</small>${say(a.note)}</div>` : ''}
+      ${I.length ? `<div class="v"><div class="h"><b>Valutazione dell'AI</b><span class="c ${esc(a.conf || '')}">${CONF[a.conf] || 'Stima'}</span></div>
+        ${I.map((x, i) => `${dish(x) && (!i || dish(I[i - 1]) !== dish(x)) ? `<div class="d"><b>${esc(x.dish)}</b><span>${R(I.filter(y => dish(y) === dish(x)).reduce((t, y) => t + kc(y), 0))} kcal</span></div>` : ''}<div class="i${dish(x) ? ' in' : ''}"><span class="n">${esc(x.name)}<small>${[x.st === 'crudo' ? 'a crudo' : x.st === 'cotto' ? 'cotto' : '', src(x)].filter(Boolean).join(' · ')}</small></span><span class="q">${R(x.g)} g</span><span class="q">${R(kc(x))} kcal</span></div>`).join('')}
+        <div class="t"><b>Totale ${R(now)} kcal</b><span>P ${R(r.p)} g</span><span>C ${R(r.c)} g</span><span>G ${R(r.f)} g</span></div>
+        ${a.min && a.max ? `<p>Realisticamente tra ${tens(a.min * k)} e ${tens(a.max * k)} kcal.</p>` : ''}
+        ${a.doubts ? `<p><b>Dubbi dell'AI</b><br>${esc(a.doubts)}</p>` : ''}
+        ${a.edited ? `<p><b>Corretto dal cliente prima di salvare</b>${+a.kcal0 > 0 && Math.abs(a.kcal0 - now) >= 1 ? `<br>L'AI aveva stimato ${R(a.kcal0)} kcal, salvate ${R(now)}.` : ''}</p>` : ''}</div>`
+        : M.length ? '<p class="note">Salvato senza stima: l\'AI non ha valutato questo pasto, le calorie sono a zero.</p>' : ''}
+      ${RP.length ? `<p class="note">Ha sostituito quello già segnato: ${RP.map(x => `${esc(x.name || 'Come da piano')} (${R(x.kcal)} kcal)`).join(', ')}.</p>` : ''}</div>`;
   }
   function live(root) {
     (root || document).querySelectorAll('img[data-pfi]:not([src])').forEach(async i => { if (i._ma) return; i._ma = 1; const u = await sign(i.dataset.pfi); if (u) i.src = u; else i.closest('button').remove(); });
@@ -224,7 +250,6 @@
       } catch (e) { S.saving = false; o.__ocDirty = true; S.err = 'Non salvato: ' + String(e.message || e) + '. Foto e vocale sono ancora qui, riprova.'; draw(); }
     }
 
-    const CONF = { alta: 'Stima affidabile', media: 'Stima discreta', bassa: 'Stima approssimativa' };
     function paintT() {
       const T = total(), b = q('[data-tot]'); if (!b) return; const e = S.est, k = e.kcal0 > 0 ? T.kcal / e.kcal0 : 1, tens = n => Math.round(n / 10) * 10;
       b.innerHTML = `${showK() ? `<div class="k">${R(T.kcal)} kcal</div>` : ''}${showM() ? `<div class="m"><span><b>${it1(T.p)} g</b> <small>proteine</small></span><span><b>${it1(T.c)} g</b> <small>carboidrati</small></span><span><b>${it1(T.f)} g</b> <small>grassi</small></span></div>` : ''}<small>${CONF[e.conf] || 'Stima'}${showK() && e.min && e.max ? `: realisticamente tra ${tens(e.min * k)} e ${tens(e.max * k)} kcal` : ''}</small>`;
@@ -269,5 +294,5 @@
     if (opt.start === 'voce') { const v = q('[data-vo]'); if (v) v.focus(); start(); }
     return o;
   }
-  window.MEALAI = { btns, open, media, live, drop };
+  window.MEALAI = { btns, open, media, report, live, drop };
 })();

@@ -67,6 +67,9 @@
 .plSet{border:1px solid var(--line);border-radius:18px;padding:4px 14px;margin:12px 0}.plSet>summary{font-weight:700;color:var(--blu2);display:flex;align-items:center;gap:8px;cursor:pointer}.plSetMv{margin-left:auto;font-weight:400}
 .plPg{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);background:var(--ice2);border-radius:16px;padding:10px 12px;margin:8px 0}.plPg .g{flex:1 1 200px;min-width:0}.plPg small{display:block;color:var(--mut)}
 .plNt{white-space:pre-wrap;font-size:13px;color:var(--mut);margin-top:6px}
+.mbP{max-width:760px;box-sizing:border-box;background:var(--ice);border-radius:14px;padding:10px 12px;margin:8px 0 10px}.mbP small{color:var(--mut)}.mbH{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;font-size:14px;margin-bottom:4px}.mbH .t{margin-left:auto;display:inline-flex;gap:8px;flex-wrap:wrap;font-size:13px}.mbO{display:block;margin:6px 0 2px;font-weight:700}
+.mbF{display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}.mbF img,.mbF .ic{width:34px;height:34px;border-radius:9px;object-fit:contain;background:#fff;border:1px solid var(--line);flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:18px;box-sizing:border-box}.mbF .g{flex:1;min-width:0;overflow-wrap:anywhere}.mbF .g b{display:block;line-height:1.3}.mbF .g small+small:before{content:' · '}.mbP .q{flex:none;font-weight:700;white-space:nowrap}
+.mbP summary{cursor:pointer;color:var(--blu);font-weight:700;font-size:13px;padding:8px 0;min-height:36px;box-sizing:border-box}.mbA{margin-left:44px}.mbA summary{padding:2px 0 8px;min-height:30px}.mbA div{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:4px 0}.mbN,.mbX{border-top:1px solid var(--line)}.mbN ul{margin:0 0 6px;padding:0;list-style:none}.mbN li{font-size:13px;line-height:1.45;padding:5px 0}.mbN li b,.mbN li span{display:block}.mbN li b+span{color:var(--mut)}
 .plSec{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:12px}.plSec h3{margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .plC{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:12px;padding:10px 12px;margin-top:6px;cursor:pointer;font:inherit}
 .plC:hover{border-color:var(--blu)}.plC .g{flex:1;min-width:0}.plC small{display:block;color:var(--mut)}.plC .ar{color:var(--mut);font-size:20px}
@@ -205,6 +208,19 @@
     const meals = Array.isArray(P.days) && P.days.length > 1 ? P.days.map(d => `<h3>${esc(d.n || 'Giornata')}${d.kcal || d.p ? ` <small class="note">${R(d.kcal || (+d.p * 4 + +d.c * 4 + +d.f * 9))} kcal · P ${R(d.p)} · C ${R(d.c)} · G ${R(d.f)}</small>` : ''}</h3>${d.note ? `<div class="plNt">${esc(d.note)}</div>` : ''}${mealsOf(d.meals)}`).join('') : mealsOf(P.meals);
     const wk = weeksHtml(P);
     return head + (meals || '<p class="note">Nessun pasto.</p>') + wk;
+  }
+  /* r354 (Davide 28/12): il pasto previsto dentro il diario del cliente, come nel piano alimentare: una riga per alimento con la quantità,
+     alternative, altre opzioni e note chiuse finché non si toccano. o: { kcal, macro, opt (opzione scelta dal cliente) } */
+  const noteLines = t => String(t || '').split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => { const k = /^([^:.]{2,60}):\s*(.*)$/.exec(x); return k && !/https?$/i.test(k[1]) ? `<li><b>${esc(k[1])}</b>${k[2] ? `<span>${esc(k[2])}</span>` : ''}</li>` : `<li><span>${esc(x)}</span></li>`; }).join('');
+  function mealBrief(m, o) {
+    o = o || {}; const L = [m, ...(m.opts || [])], on = L[o.opt || 0] ? o.opt || 0 : 0, r = m.fk && m.kcal && Math.abs(m.kcal / m.fk - 1) > .02 ? m.kcal / m.fk : 1;
+    const nm = (x, k) => k ? x.n || 'Opzione ' + ('ABCDEFGHIJKLMNOP'[k] || k + 1) : 'Opzione A';
+    const row = x => { const A = x.alts || [], v = hasVal(x) ? fVal(x) : null;
+      return `<div class="mbF">${img(x.img, foodIco(x))}<div class="g"><b>${esc(x.name || x.n)}</b>${x.brand ? `<small>${esc(x.brand)}</small>` : ''}${o.kcal && v ? `<small>${R(v.kcal * r)} kcal</small>` : ''}</div><span class="q">${qty(x, r)}</span></div>${A.length ? `<details class="mbA"><summary>${A.length === 1 ? '1 alternativa' : A.length + ' alternative'}</summary>${A.map(y => `<div><span>${esc(y.name || y.n)}${y.brand ? ' · ' + esc(y.brand) : ''}</span><span class="q">${qty(y, r)}</span></div>`).join('')}</details>` : ''}`; };
+    const body = (x, k) => foodsOf(x).map(row).join('') + (x.note ? `<details class="mbN"${foodsOf(x).length ? '' : ' open'}><summary>Note ${k ? 'dell\'opzione' : 'del pasto'}</summary><ul>${noteLines(x.note)}</ul></details>` : '');
+    const tot = [o.kcal && m.kcal ? `<b>${R(m.kcal)} kcal</b>` : '', ...(o.macro ? [['P', m.p], ['C', m.c], ['G', m.f]].map(([l, v]) => `<span>${l} ${R(v)} g</span>`) : [])].filter(Boolean).join('');
+    const rest = L.map((x, k) => [x, k]).filter(z => z[1] !== on);
+    return `<div class="mbP"><div class="mbH"><b>Previsto dal piano</b>${o.tag ? `<small>${esc(o.tag)}</small>` : ''}<span class="t">${tot}</span></div>${rest.length ? `<small class="mbO">${esc(nm(L[on], on))}${o.chosen ? ' · scelta dal cliente' : ''}</small>` : ''}${body(L[on], on) || '<p class="note">Nessun alimento indicato in questo pasto.</p>'}${rest.length ? `<details class="mbX"><summary>${rest.length === 1 ? 'Altra opzione del piano' : 'Altre ' + rest.length + ' opzioni del piano'}</summary>${rest.map(([x, k]) => `<small class="mbO">${esc(nm(x, k))}${o.kcal && x.kcal ? ' · ' + R(x.kcal) + ' kcal' : ''}</small>${body(x, k)}`).join('')}</details>` : ''}</div>`;
   }
   function suppHtml(P) {
     if (!P) return '<p class="note">Nessun protocollo.</p>';
@@ -1806,7 +1822,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
   /* ---------- collegamenti con il resto dell'app ---------- */
   window.mealEditor = (id, name, draft, tpl, po) => mealEditor(id, name, draft, tpl, po);
   window.suppEditor = (id, name, draft, tpl, po) => suppEditor(id, name, draft, tpl, po);
-  window.PLANS = { mealCard, mealWindow, assignTo, wkDrafts, askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayAt, dayBar, cliMeal, cliChoice, cliTot, selRestore, selSeen, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
+  window.PLANS = { mealCard, mealWindow, assignTo, wkDrafts, askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayAt, dayBar, cliMeal, cliChoice, cliTot, mealBrief, selRestore, selSeen, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
   // scheda cliente: tab "Piani e storico" (prima tra quelle aggiunte da coachpro)
   const hook = () => {
     const CP = window.COACHPRO; if (!CP || CP._plHook) return !!(CP && CP._plHook);
