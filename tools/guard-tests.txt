@@ -141,3 +141,4 @@ menzioni
 avvisi-membri
 promemoria-datati
 cronometro
+mediagiorno

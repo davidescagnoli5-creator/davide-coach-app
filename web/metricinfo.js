@@ -88,7 +88,7 @@
   /* r225 (Davide 19/12): segnalino ⓘ su OGNI grafico di cliente e coach. Voci in più per i grafici che non avevano una spiegazione
      (alimentazione, allenamento, statistiche) e, per ogni tipo di grafico, una riga «Come leggere il grafico». Solo aggiunte. */
   Object.assign(I, {
-    kcal: ['Calorie mangiate', 'Sono le <b>calorie totali dei pasti</b> segnati nel Diario in quel giorno.', 'Confrontale con l\'obiettivo del piano: conta la media della settimana più del singolo giorno.'],
+    kcal: ['Calorie mangiate', 'Sono le <b>calorie totali dei pasti</b> segnati nel Diario in quel giorno.', 'Il numero grande è la media al giorno, fatta sui giorni con pasti segnati (oggi non entra finché è in corso). Confrontala con l\'obiettivo del piano: conta la media della settimana più del singolo giorno.'],
     proteine: ['Proteine', 'Sono i <b>grammi di proteine</b> mangiati nel giorno (carne, pesce, uova, latticini, legumi, integratori).', 'Servono a costruire e mantenere il muscolo: l\'obiettivo è stare vicino alla quota del piano tutti i giorni.'],
     carboidrati: ['Carboidrati', 'Sono i <b>grammi di carboidrati</b> mangiati nel giorno (pane, pasta, riso, frutta, dolci).', 'Sono il carburante per allenamento e cervello: la quota giusta dipende dal piano e dai giorni di allenamento.'],
     grassi: ['Grassi', 'Sono i <b>grammi di grassi</b> mangiati nel giorno (olio, frutta secca, formaggi, carni grasse).', 'Servono per ormoni e assorbimento delle vitamine: meglio restare vicini alla quota del piano, senza eccessi.'],
@@ -121,7 +121,7 @@
     hyp: 'Da sinistra (addormentamento) a destra (risveglio): ogni blocco è un periodo passato in una fase, una riga per fase. Più blocchi in basso nella prima parte della notte = buon sonno profondo. Tocca un blocco per durata e orario.',
     radar: 'Ogni punta è un\'area. Più il punto è vicino al bordo esterno, migliore è il punteggio; più è vicino al centro, più ci sono criticità.',
     circ: 'Asse verticale: le ore, dalle 20 della sera prima alle 14. Asse orizzontale: i giorni. Ogni barra va da quando ti sei addormentato a quando ti sei svegliato. Tocca un elemento per i dettagli; i pulsanti 30/60/90/180 cambiano il periodo.',
-    stats: 'Ogni barra è un giorno (oltre i due mesi, una settimana). Tocca una barra per leggere data e valore; allarga o stringi il periodo con due dita, con la rotellina o con + e −, e trascina per scorrere.',
+    stats: 'Ogni barra è un giorno; a settimane o mesi, per calorie, macro, passi e acqua la barra è la media al giorno di quel periodo, per allenamenti, serie e volume è il totale. Tocca una barra per leggere data e valore; allarga o stringi il periodo con due dita, con la rotellina o con + e −, e trascina per scorrere.',
     gen: 'Tocca i punti o le barre per leggere data e valore.'
   };
   /* titolo del grafico → chiave della spiegazione: prima l'elenco, poi «Andamento X» (bilancia, progressi) */
