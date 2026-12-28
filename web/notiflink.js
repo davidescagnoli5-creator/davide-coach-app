@@ -58,6 +58,7 @@
       let left = ''; try { left = sessionStorage.getItem('xfOpen') || ''; } catch (e) {}
       if (left && window.XFORMS) { try { sessionStorage.removeItem('xfOpen'); } catch (e) {} await XFORMS.open(left); }
       return true; }
+    if (k === 'ga') { const f = await fnReady(() => window.GUIDATE, 4000); if (f) await f.go(v); else go('guidate'); return true; } /* r355ag: attività guidate, proprio quel programma */
     if (k === 'fb') { if (window.FEEDBACK && FEEDBACK.focus) FEEDBACK.focus(v); else { try { sessionStorage.setItem('fbFocus', v); } catch (e) {} go('idee'); } return true; }
     if (pro && (k === 'nc' || k === 'fd' || k === 'pe' || k === 'act')) {
       let cid = v, tab = k === 'fd' ? 'dia' : k === 'pe' ? 'prog' : 'sum';

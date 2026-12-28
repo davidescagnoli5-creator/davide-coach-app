@@ -21,6 +21,7 @@
     { k: 'meal', ic: '🍽️', l: 'Alimentazione', the: 'il piano alimentare', url: '#nutrizione', open: 'Apri il piano alimentare' },
     { k: 'supp', ic: '💊', l: 'Integrazione', the: 'il protocollo di integrazione', url: '#integrazione', open: 'Apri l\'integrazione' },
     { k: 'roadmap', ic: '🗺️', l: 'Roadmap', the: 'la roadmap del percorso', url: '#mappa', open: 'Apri la Roadmap (Percorso 3D)' },
+    { k: 'atp', ic: '🚴', l: 'Attività guidate', the: 'un programma di attività', url: '#guidate', open: 'Apri il programma' },
     { k: 'altro', ic: '✨', l: 'Novità', the: 'una novità nel tuo percorso', url: '#oggi', open: 'Apri Meridian' }]; // r305cs: ogni modifica (piani, roadmap, altro) = messaggio Davide con link diretto
   const K = k => KINDS.find(x => x.k === k);
   const kindsOf = ft => { const m = /^plan\/(.*)$/.exec(String(ft || '')); return m ? m[1].split(',').filter(K) : null; };
@@ -189,6 +190,7 @@
       const b = e.target.closest('[data-go]'); if (!b) return;
       o.remove(); showing = false; markSeen(m); fin(b.dataset.go);
       const k = b.dataset.go; if (k === 'wk' && Array.isArray(NM.ids)) try { sessionStorage.setItem('trFocusWk', JSON.stringify(NM.ids)); } catch (e) {}
+      if (k === 'atp' && window.GUIDATE) { GUIDATE.go(NM.atpId || ''); return; } // proprio quel programma, con la seduta da fare aperta
       if (k && location.hash !== K(k).url) location.hash = K(k).url; else if (k === 'wk') dispatchEvent(new CustomEvent('dc-trfocus'));
     });
     return closed;

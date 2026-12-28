@@ -143,3 +143,4 @@ promemoria-datati
 cronometro
 mediagiorno
 diario-pro
+guidate

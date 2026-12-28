@@ -22,6 +22,7 @@
     quasar: 'voce vocale parla dal vivo live assistente vocale chiamata',
     clienti: 'atleti utenti persone iscritti scheda cliente task invita cliente gruppi',
     viaggi: 'viaggio viaggi vacanza trasferta partenza valigia bagaglio volo aereo hotel jet lag fuso orario dogana checklist scorte integratori da portare cibo da viaggio',
+    guidate: 'attivita guidate programma cardio zone bici corsa camminata nuoto vogatore rowing tai chi qigong yoga pilates mobilita equilibrio over 60 seduta guidata intervalli ripetute ftp frequenza cardiaca test progressione scarico',
     attivita: 'attivita sport corsa camminata bici nuoto salto della corda cardio passi km distanza escursione padel tennis calcio yoga allenamento aggiuntivo extra wearable',
     foto: 'foto progressi fotografie immagini prima dopo confronto fronte lato retro storico coach plus check fisico',
     archivio: 'ex clienti vecchi clienti archiviati disattivati',

@@ -52,8 +52,8 @@
 </style>`);
 
   /* ---------------- menu per ruolo ---------------- */
-  const CLIENT = ['oggi', 'profilo', 'notifiche', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'attivita', 'nutrizione', 'integrazione', 'viaggi', 'progressi', 'foto', 'checkin', 'coach', 'dispositivi', 'abbonamento', 'trova', 'idee']; // C3: Profilo prima voce dopo Dashboard (Davide 2026-12-11)
-  const PRO = ['dashboard', 'notifiche', 'segnali', 'agenda', 'clienti', 'foto', 'archivio', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'piani', 'modelli', 'viaggi', 'community', 'bacheca', 'automazioni', 'vetrina', 'coach', 'dispositivi', 'profilo', 'abbonamento', 'collaboratori', 'idee'];
+  const CLIENT = ['oggi', 'profilo', 'notifiche', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'attivita', 'guidate', 'nutrizione', 'integrazione', 'viaggi', 'progressi', 'foto', 'checkin', 'coach', 'dispositivi', 'abbonamento', 'trova', 'idee']; // C3: Profilo prima voce dopo Dashboard (Davide 2026-12-11)
+  const PRO = ['dashboard', 'notifiche', 'segnali', 'agenda', 'clienti', 'foto', 'archivio', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'guidate', 'piani', 'modelli', 'viaggi', 'community', 'bacheca', 'automazioni', 'vetrina', 'coach', 'dispositivi', 'profilo', 'abbonamento', 'collaboratori', 'idee'];
   const LAB_PRO = { allenamento: 'Allenamenti', coach: 'Genera piani con AI', mappa: 'Mappe clienti' };
   const LAB_CLI = { agenda: 'Appuntamenti', oggi: 'Dashboard' };
   const PRO_ONLY = ['dashboard', 'clienti', 'archivio', 'piani', 'segnali', 'modelli', 'automazioni', 'vetrina', 'collaboratori'];
