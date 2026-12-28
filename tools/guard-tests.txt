@@ -143,3 +143,6 @@ promemoria-datati
 cronometro
 mediagiorno
 diario-pro
+salta-esercizio
+passi-telefono
+testo-diario

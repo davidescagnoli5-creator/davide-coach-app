@@ -9,6 +9,7 @@ export type Day = {
   sleepMin?: number; inBedMin?: number; awakeMin?: number; lightMin?: number; deepMin?: number; remMin?: number;
   sleepEff?: number; bedStart?: string; bedEnd?: string; sleepHrLow?: number; sleepHrAvg?: number;
   // attività
+  stepsSrc?: string; // passi per app, es. "android:4200|com.fitbit.FitbitMobile:9100"
   steps?: number; distKm?: number; activeKcal?: number; totalKcal?: number; floors?: number; elevM?: number;
   exMin?: number; exKcal?: number; workouts?: string;
   // cuore e parametri vitali
@@ -23,6 +24,8 @@ export type Day = {
 };
 
 const DAYS = 60;
+// mezzanotte (ora del telefono) di n giorni fa: partendo dall'ora attuale il primo giorno risultava a metà
+const dayStart = (n: number) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return d; };
 const pad = (n: number) => String(n).padStart(2, '0');
 const dayOf = (t: string | Date) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
@@ -148,17 +151,45 @@ async function androidConnect(): Promise<string> {
   return '';
 }
 
+// Totali del giorno calcolati da Health Connect: sommano telefono e orologio senza contare due volte lo stesso minuto,
+// come fa la schermata di Health Connect. Una chiamata sola, quindi veloce anche con migliaia di registrazioni.
+const TOTALS = [['Steps', 'steps', (r: any) => r?.COUNT_TOTAL], ['Distance', 'distKm', (r: any) => (r?.DISTANCE?.inMeters || 0) / 1000], ['FloorsClimbed', 'floors', (r: any) => r?.FLOORS_CLIMBED_TOTAL]] as const;
+async function androidTotals(H: any, ok: Set<string>, days: number): Promise<Record<string, Record<string, number>>> {
+  const out: Record<string, Record<string, number>> = { steps: {}, distKm: {}, floors: {} };
+  await Promise.all(TOTALS.map(async ([type, key, val]) => {
+    if (!ok.has(type)) return;
+    const rows: any[] = await within(Promise.resolve().then(() => H.aggregateGroupByPeriod({ recordType: type,
+      timeRangeFilter: { operator: 'between', startTime: dayStart(days).toISOString(), endTime: new Date().toISOString() },
+      timeRangeSlicer: { period: 'DAYS', length: 1 } })).catch(() => []), 20000, [] as any[]);
+    rows.forEach(b => { const d = String(b.startTime).slice(0, 10), v = Number(val(b.result)) || 0; if (v > 0) out[key][d] = v; });
+  }));
+  return out;
+}
+// il valore più alto tra i due conteggi: i passi mostrati non possono scendere rispetto a prima
+const atLeast = (a: Record<string, number>, b: Record<string, number>) => { const o = { ...a }; Object.keys(b).forEach(d => { o[d] = Math.max(o[d] || 0, b[d]); }); return o; };
+
+// Lettura veloce di passi, distanza e piani (90 giorni): arriva alla pagina prima della lettura completa, che su alcuni telefoni si ferma.
+export async function readTotals(days = 90): Promise<Day[]> {
+  if (Platform.OS !== 'android') return [];
+  const H: any = await hc();
+  if ((await H.getSdkStatus()) !== H.SdkAvailabilityStatus.SDK_AVAILABLE) return [];
+  await H.initialize();
+  const ok = new Set<string>((await H.getGrantedPermissions()).map((g: any) => g.recordType));
+  return merge(await androidTotals(H, ok, days));
+}
+
 async function androidRead(): Promise<Day[]> {
   const H: any = await hc();
   await H.initialize();
   const granted: any[] = await H.getGrantedPermissions();
   const ok = new Set(granted.map(g => g.recordType));
-  const end = new Date(), start = new Date(Date.now() - DAYS * 864e5);
+  const end = new Date(), start = dayStart(DAYS);
   const s = start.toISOString(), e = end.toISOString();
   // battito: tanti campioni al minuto, bastano gli ultimi 7 giorni (serve per il sonno); ogni tipo ha al massimo 25 s
   const s7 = new Date(Date.now() - 7 * 864e5).toISOString();
   const get = async (t: string) => (ok.has(t) ? within(hcReadAll(H, t, t === 'HeartRate' ? s7 : s, e).catch(() => []), 25000, [] as any[]) : []);
   const R: Record<string, any[]> = {};
+  const T = await androidTotals(H, ok as Set<string>, DAYS);
   const all = await Promise.all(HC_TYPES.map(get));
   HC_TYPES.forEach((t, i) => { R[t] = all[i]; });
   const src = (r: any) => r.metadata?.dataOrigin || 'x';
@@ -178,13 +209,17 @@ async function androidRead(): Promise<Day[]> {
   // giorni con dati arrivati dall'app Oura: il sito li tiene fuori dall'AI (termini Oura)
   const fromOura: Record<string, number> = {};
   Object.values(R).forEach((L: any[]) => (L || []).forEach((r: any) => { if (/ouraring/i.test(src(r))) { const t = r.startTime || r.time || r.endTime; if (t) fromOura[dayOf(t)] = 1; } }));
+  // passi per app degli ultimi 14 giorni: si vede subito se un orologio ha smesso di scrivere in Health Connect
+  const d14 = dayOf(dayStart(14)), bySrc: Record<string, Record<string, number>> = {};
+  R.Steps.forEach((r: any) => { const d = dayOf(r.startTime); if (d < d14) return; const o = (bySrc[d] = bySrc[d] || {}); o[src(r)] = (o[src(r)] || 0) + (r.count || 0); });
+  const stepsSrc = Object.fromEntries(Object.entries(bySrc).map(([d, o]) => [d, Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}:${Math.round(v)}`).join('|')]));
   return merge({
-    fromOura,
-    steps: sumMax(R.Steps.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.count }))),
-    distKm: sumMax(R.Distance.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: (r.distance?.inMeters || 0) / 1000 }))),
+    fromOura, stepsSrc,
+    steps: atLeast(T.steps, sumMax(R.Steps.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.count })))),
+    distKm: atLeast(T.distKm, sumMax(R.Distance.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: (r.distance?.inMeters || 0) / 1000 })))),
     activeKcal: sumMax(R.ActiveCaloriesBurned.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.energy?.inKilocalories || 0 }))),
     totalKcal: sumMax(R.TotalCaloriesBurned.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.energy?.inKilocalories || 0 }))),
-    floors: sumMax(R.FloorsClimbed.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.floors }))),
+    floors: atLeast(T.floors, sumMax(R.FloorsClimbed.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.floors })))),
     elevM: sumMax(R.ElevationGained.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.elevation?.inMeters || 0 }))),
     exMin: Object.fromEntries(Object.entries(ex).map(([d, o]) => [d, o.min])),
     workouts: Object.fromEntries(Object.entries(ex).map(([d, o]) => [d, o.names.join(', ')])),
