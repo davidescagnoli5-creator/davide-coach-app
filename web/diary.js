@@ -162,7 +162,7 @@
 #nDia .dyM{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-top:10px;background:var(--bg)}
 #nDia .dyM h3{margin:0;font-size:16px;display:flex;justify-content:space-between;gap:8px}#nDia .dyM h3 span{color:var(--mut);font-weight:600;font-size:13px}
 #nDia .dyP{color:var(--mut);font-size:13px;margin:4px 0 8px}#nDia .dyA{display:flex;gap:6px;flex-wrap:wrap}#nDia .dyPair{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:6px}#nDia .dyPair button{width:100%;min-height:44px}
-#nDia .dyE{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:7px 0;font-size:14px}#nDia .dyE .g{flex:1;min-width:0}#nDia .dyE small{color:var(--mut);display:block}
+#nDia .dyE{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:7px 0;font-size:14px}#nDia .dyE .g{flex:1;min-width:0}#nDia .dyE small{color:var(--mut);display:block;font-size:13px}
 #nDia .dyEp{align-items:flex-start}#nDia .dyEp>.g>small{font-size:13px}#nDia .dyDf{margin:6px 0 2px;padding:0;list-style:none}#nDia .dyDf li{padding:4px 0;font-size:13.5px;line-height:1.4}#nDia .dyDf li small{display:block}#nDia .dyDf .no{color:var(--tx-err,#c62828);font-weight:700}#nDia .dyNt{margin:6px 0 0;font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}
 #nDia .dyGg{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}#nDia .dyGg button{min-height:40px;border:1.5px solid var(--line);border-radius:99px;background:var(--bg);color:inherit;font:inherit;font-size:13px;font-weight:700;padding:6px 14px;cursor:pointer}#nDia .dyGg button.on{border-color:var(--blu);color:var(--blu)}
 #nDia .dyM{scroll-margin-top:calc(84px + env(safe-area-inset-top,0px))}#nDia .dyM.dyHot{outline:3px solid var(--blu);outline-offset:3px}

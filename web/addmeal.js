@@ -11,8 +11,8 @@
   const st = document.createElement('style');
   st.textContent = `.amB{margin:12px 0 4px}.amB>button.amO{width:100%;border:1.5px dashed var(--blu,#1572e8);background:var(--bg,#fff);color:var(--blu,#1572e8);border-radius:14px;padding:12px;font:inherit;font-weight:700;cursor:pointer;min-height:46px}
 .amF{border:1.5px solid var(--line,#d6e2f0);border-radius:14px;padding:12px;background:var(--bg,#fff);display:grid;gap:8px}
-.amL{border:1px solid var(--line,#d6e2f0);border-radius:14px;padding:8px 10px;margin-bottom:8px;display:grid;gap:6px;font-size:13px}.amL>div{display:flex;gap:8px;align-items:center;justify-content:space-between}.amL small{color:var(--mut,#667)}
-.amX{border:1px solid var(--line,#d6e2f0);background:var(--bg,#fff);color:#c0392b;border-radius:99px;padding:3px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;min-height:30px;white-space:nowrap}.amX.ask{background:#c0392b;color:#fff;border-color:#c0392b}
+.amL{border:1px solid var(--line,#d6e2f0);border-radius:14px;padding:8px 10px;margin-bottom:8px;display:grid;gap:8px;font-size:14px}.amL>div{display:flex;gap:8px;align-items:center;justify-content:space-between}.amL small{color:var(--mut,#667);font-size:13px}.amL>div>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.amX{border:1px solid var(--line,#d6e2f0);background:var(--bg,#fff);color:#c0392b;border-radius:99px;padding:3px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;min-height:30px;white-space:nowrap;flex:none;width:auto}.amX.ask{background:#c0392b;color:#fff;border-color:#c0392b}
 .amF input,.amF textarea{width:100%;box-sizing:border-box}.amF .amR{display:flex;gap:8px;flex-wrap:wrap}.amF .amR button{flex:1 1 auto;min-height:40px}`;
   document.head.appendChild(st);
   let open = false;

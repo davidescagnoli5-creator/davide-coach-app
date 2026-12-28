@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Platform, StyleSheet, Linking, AppState, View, BackHandler } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { connect, read, readBody, source } from './health';
+import { connect, read, readBody, readTotals, source } from './health';
 import * as Bg from './bgsync';
 import { answer, dataOf, isAction } from './notifazioni';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
@@ -25,7 +25,7 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 22;
+const NATIVE_BUILD = 23;
 const hashOf = (url?: string) => (url && url.includes('#') ? url.slice(url.indexOf('#')) : '');
 const idOf = (r: any) => String(r?.notification?.request?.identifier || '') + '|' + String(r?.notification?.date || '');
 
@@ -51,6 +51,10 @@ function App() {
         const b = await readBody(60).catch(() => null);
         // collegata appena i permessi ci sono, anche se in Health Connect non c'è ancora nessuna pesata
         if (b && (b.days.length || b.granted)) { send({ t: 'days', source, days: b.days, ask, partial: true }); ask = false; }
+        // passi, distanza e piani subito: se la lettura completa si ferma, i passi di oggi sono comunque arrivati
+        send({ t: 'status', msg: 'Leggo i passi…' });
+        const tt = await Promise.race([readTotals(), new Promise<null>(r => setTimeout(() => r(null), 25000))]).catch(() => null);
+        if (tt && tt.length) { send({ t: 'days', source, days: tt, ask, partial: true }); ask = false; }
         send({ t: 'status', msg: 'Leggo sonno e attività…' });
       }
       // la lettura completa (60 giorni di tutto) su alcuni telefoni non risponde: dopo 60 s si chiude con quello che c'è
