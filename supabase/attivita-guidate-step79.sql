@@ -329,7 +329,7 @@ begin
   select coalesce(nullif(btrim(name), ''), 'Un cliente') into nm from public.profiles where id = me;
   if l.stop and not coalesce(o.stop, false) then
     update public.activity_programs set hold = jsonb_build_object('at', now(), 'by', 'pain', 'log', l.id, 'sid', s.sid, 'week', s.week) where id = g.id;
-    perform public.activity_note(g.pro_id, 'dolore', 'atp_stop', nm || ': dolore da valutare', '«' || s.title || '», ' || coalesce('dolore ' || l.pain || '/10', 'segnale di allarme') || coalesce(', ' || nullif(l.pain_site, ''), '') || '. Le sedute sono ferme finché non decidi.', '/#guidate?n=ga-' || g.id, 'gastop:' || l.id);
+    perform public.activity_note(g.pro_id, 'dolore', 'atp_stop', nm || ': dolore da valutare', '«' || s.title || '», ' || case when jsonb_array_length(l.red) > 0 then 'segnale di allarme, aprilo subito. Dolore ' || coalesce(l.pain, 0) || '/10' else 'dolore ' || coalesce(l.pain, 0) || '/10' end || coalesce(', ' || nullif(l.pain_site, ''), '') || '. Le sedute sono ferme finché non decidi.', '/#guidate?n=ga-' || g.id, 'gastop:' || l.id);
   end if;
   done := not exists (select 1 from public.activity_sessions x where x.program_id = g.id and x.week = s.week and not exists (select 1 from public.activity_logs y where y.program_id = g.id and y.sid = x.sid));
   if done and not l.stop and s.week = g.open then

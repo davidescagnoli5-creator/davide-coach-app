@@ -4,7 +4,9 @@
 const { serve, page, PRO } = require('./mock'), { chromium } = require('playwright'), { execFileSync } = require('child_process'), path = require('path'), PG = require('../guidate/pgrest');
 const OUT = process.argv[2] || 'tools/screens/out'; require('fs').mkdirSync(OUT, { recursive: true });
 const C0 = '00000000-0000-4000-8000-000000000100', C1 = '00000000-0000-4000-8000-000000000101', ymd = k => { const d = new Date(); d.setDate(d.getDate() + k); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-(async () => { let bad = 0; const chk = (n, c, x) => { console.log((c ? 'ok  ' : 'ERR ') + n + (c || x == null ? '' : ' → ' + JSON.stringify(x).slice(0, 900))); if (!c) bad++; };
+if (!process.env.W) { // computer e telefono insieme, ognuno con il suo database: metà del tempo
+  const { spawn } = require('child_process'); let left = 2, code = 0; for (const W of ['1440', '390']) { let o = ''; const c = spawn(process.execPath, [__filename, OUT], { env: Object.assign({}, process.env, { W }) }); c.stdout.on('data', d => { o += d; }); c.stderr.on('data', d => { o += d; }); c.on('close', k => { console.log(o.trim()); code = code || k; if (!--left) process.exit(code); }); }
+} else (async () => { let bad = 0; const chk = (n, c, x) => { console.log((c ? 'ok  ' : 'ERR ') + n + (c || x == null ? '' : ' → ' + JSON.stringify(x).slice(0, 900))); if (!c) bad++; };
   try { console.log(execFileSync('node', [path.join(__dirname, '../guidate/core.test.js')]).toString().trim().split('\n').pop()); } catch (e) { chk('calcoli', false, String(e.stdout)); }
   const db = PG.start(), srv = await serve(9400 + Math.floor(Math.random() * 300)), port = srv.address().port, b = await chromium.launch(); let off = false; const refused = [];
   try {

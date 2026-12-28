@@ -47,7 +47,7 @@
   const cname = id => NAMES[id] || 'Cliente', first = id => cname(id).split(' ')[0];
 
   /* ---------------- finestre ---------------- */
-  function dlg(html, on) { const o = document.createElement('div'); o.className = 'tr-ov agO'; o.innerHTML = `<div class="tr-bx agD" role="dialog" aria-modal="true">${html}</div>`; document.body.appendChild(o); const close = () => o.remove(); o.addEventListener('click', e => { if (e.target.closest('[data-x]')) return close(); const b = e.target.closest('[data-d]'); if (b && !b.disabled) on(b.dataset.d, o, close, b); }); return o; }
+  function dlg(html, on) { const o = document.createElement('div'); o.className = 'tr-ov agO'; o.innerHTML = `<div class="tr-bx agD" data-nosearch role="dialog" aria-modal="true">${html}</div>`; document.body.appendChild(o); const close = () => o.remove(); o.addEventListener('click', e => { if (e.target.closest('[data-x]')) return close(); const b = e.target.closest('[data-d]'); if (b && !b.disabled) on(b.dataset.d, o, close, b); }); return o; }
   const ask = (h, p, ok) => new Promise(r => { let done = false; const o = dlg(`<h2 data-noic>${esc(h)}</h2><p>${esc(p)}</p><div class="agR"><button type="button" class="btn" data-d="ok">${esc(ok)}</button><button type="button" class="btn ghost" data-x>Annulla</button></div>`, (d, _o, close) => { done = true; close(); r(true); }); const mo = new MutationObserver(() => { if (!o.isConnected) { mo.disconnect(); if (!done) r(false); } }); mo.observe(document.body, { childList: true }); });
 
   /* ---------------- grafici, uguali per coach e cliente ---------------- */
