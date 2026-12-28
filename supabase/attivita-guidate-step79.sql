@@ -373,7 +373,7 @@ begin
     ('activity_templates', 'attività guidate modelli: solo del coach', 'for all to authenticated using (pro_id = (select auth.uid())) with check (pro_id = (select auth.uid()) and exists (select 1 from public.profiles me where me.id = (select auth.uid()) and me.role = ''pro''))'),
     ('activity_programs', 'attività guidate: il coach vede le sue', 'for select to authenticated using (pro_id = (select auth.uid()))'),
     ('activity_programs', 'attività guidate: il cliente vede solo quelle firmate', 'for select to authenticated using (client_id = (select auth.uid()) and activated_at is not null and status <> ''draft'')'),
-    ('activity_sessions', 'attività guidate sedute: coach tutte, cliente solo le settimane aperte', 'for select to authenticated using (exists (select 1 from public.activity_programs v where v.id = program_id and (v.pro_id = (select auth.uid()) or week <= v.open)))'),
+    ('activity_sessions', 'attività guidate sedute: cliente solo settimane aperte', 'for select to authenticated using (exists (select 1 from public.activity_programs v where v.id = program_id and (v.pro_id = (select auth.uid()) or week <= v.open)))'),
     ('activity_logs', 'attività guidate esiti: cliente e coach', 'for select to authenticated using (client_id = (select auth.uid()) or exists (select 1 from public.activity_programs v where v.id = program_id and v.pro_id = (select auth.uid())))'),
     ('activity_benchmarks', 'attività guidate test: cliente e coach', 'for select to authenticated using (client_id = (select auth.uid()) or exists (select 1 from public.activity_programs v where v.id = program_id and v.pro_id = (select auth.uid())))'),
     ('activity_progression_proposals', 'attività guidate decisioni: coach tutte', 'for select to authenticated using (pro_id = (select auth.uid()))'),
@@ -399,8 +399,10 @@ grant select, insert, update, delete on public.activity_templates to authenticat
 grant select on public.activity_programs, public.activity_sessions, public.activity_logs, public.activity_benchmarks, public.activity_progression_proposals, public.activity_history to authenticated;
 
 do $c$ begin
-  if exists (select 1 from pg_extension where extname = 'pg_cron') and not exists (select 1 from cron.job where jobname = 'activity_tick') then
-    perform cron.schedule('activity_tick', '1-59/5 * * * *', 'select public.activity_tick()');
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    if not exists (select 1 from cron.job where jobname = 'activity_tick') then
+      perform cron.schedule('activity_tick', '1-59/5 * * * *', 'select public.activity_tick()');
+    end if;
   end if;
 end $c$;
 

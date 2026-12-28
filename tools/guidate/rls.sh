@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prova delle regole di supabase/attivita-guidate-step79.sql su un Postgres vero e vuoto (locale, usa e getta).
 # Uso: PGBIN=/usr/lib/postgresql/16/bin bash tools/guidate/rls.sh
-set -e; cd "$(dirname "$0")/../.."
+set -eo pipefail; cd "$(dirname "$0")/../.."
 PGBIN="${PGBIN:-/usr/lib/postgresql/16/bin}"; D=$(mktemp -d); chmod 777 "$D"; PORT=${PORT:-54392}
 AS=""; [ "$(id -u)" = 0 ] && AS="runuser -u postgres --"
 $AS "$PGBIN/initdb" -D "$D/db" -U postgres >/dev/null

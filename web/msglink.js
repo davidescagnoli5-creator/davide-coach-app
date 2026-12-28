@@ -26,6 +26,7 @@
     circ: ['🌙', 'Apri il profilo circadiano', 'Apri l\'esito circadiano'],
     food: ['🥗', 'Apri il profilo alimentare', 'Apri l\'esito alimentare'],
     rcirc: ['🌙', 'Apri le domande', 'Ritmo circadiano del cliente'],
+    atp: ['🚴', 'Apri il programma di attività', 'Attività guidate del cliente'],
     trip: ['🧳', 'Apri il viaggio', 'Viaggi del cliente'],
     dev: ['⌚', 'Apri Dispositivi', 'Dispositivi del cliente'],
     profilo: ['👤', 'Apri il Profilo', 'Riepilogo del cliente'],
@@ -41,7 +42,7 @@
     const out = [], add = (k, v) => { if (!out.some(x => x.k === k) && out.length < 3) out.push({ k, v: v == null ? '' : String(v) }); };
     if (/^re\//.test(String(m.file_type || ''))) return []; // risposta a un'attività: ha già la sua citazione (quote)
     const pm = /^plan\/(.*)$/.exec(String(m.file_type || ''));
-    if (pm) { const NM = namesOf(m); ['wk', 'meal', 'supp'].filter(k => pm[1].split(',').includes(k)).forEach(k => add(k, NM[k] ? '«' + NM[k] + '»' : '')); return out; }
+    if (pm) { const NM = namesOf(m); ['wk', 'meal', 'supp', 'atp'].filter(k => pm[1].split(',').includes(k)).forEach(k => add(k, NM[k] ? '«' + NM[k] + '»' : '')); return out; }
     const b = String(m.body || '').replace(/\*\*/g, ''); if (!b) return out;
     // esiti degli screening, nel Profilo del cliente
     if (/(ritmo sonno-veglia|ritmo circadiano)[^]*nel tuo Profilo/i.test(b) && /(pronto|aggiornato)/i.test(b)) add('circ');
@@ -64,7 +65,7 @@
     return out;
   }
   function label(x) { const t = T[x.k]; if (!t) return ''; const pro = isPro();
-    if (!pro && x.v && (x.k === 'wk' || x.k === 'meal' || x.k === 'supp')) return t[0] + ' Apri ' + x.v;
+    if (!pro && x.v && (x.k === 'wk' || x.k === 'meal' || x.k === 'supp' || x.k === 'atp')) return t[0] + ' Apri ' + x.v;
     return t[0] + ' ' + (pro ? t[2] : t[1]); }
   function html(m) {
     const L = of(m); if (!L.length) return '';
@@ -108,7 +109,7 @@
       if (k === 'ffood' && window.FOODPROF && FOODPROF.openCoach) return FOODPROF.openCoach(cid, await clientName(cid));
       if (k === 'form') return openForm(cid, { title: v }, o.at);
       if (k === 'agenda' || k === 'community') return go(k);
-      const tab = { wk: 'wk', meal: 'meal', supp: 'supp', rcirc: 'prog', trip: 'viaggi', dev: 'dev', profilo: 'sum' }[k] || 'sum';
+      const tab = { wk: 'wk', meal: 'meal', supp: 'supp', rcirc: 'prog', trip: 'viaggi', atp: 'guidate', dev: 'dev', profilo: 'sum' }[k] || 'sum';
       if (window.COACHAPP && COACHAPP.open) return COACHAPP.open(cid, tab);
       return go('clienti');
     }
@@ -125,6 +126,7 @@
     if (k === 'circ') return toBox('pfCircScrBox');
     if (k === 'food') return toBox('pfFoodBox');
     if (k === 'rcirc') return go('progressi');
+    if (k === 'atp') { let id = ''; if (o.mid) try { const r = await dc().sb.from('messages').select('file_name').eq('id', o.mid).maybeSingle(); id = namesOf(r && r.data).atpId || ''; } catch (e) {} return window.GUIDATE ? GUIDATE.go(id) : go('guidate'); }
     if (k === 'trip') return window.VIAGGI ? VIAGGI.open() : go('viaggi');
     if (k === 'dev') return go('dispositivi');
     if (k === 'profilo') return go('profilo');

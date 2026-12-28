@@ -257,6 +257,7 @@
     if (table === 'client_live') return null; // savelive.js: bozze del cliente, mai una copia vecchia
     if (table === 'activity_details') return null; // r307ga: dettaglio di una singola attività, arriva dal Garmin anche ore dopo: sempre letto fresco e mai in localStorage
     if (/^trip(s$|_)/.test(table)) return null; // r343vg: Viaggi ha la sua copia per l'uso senza rete; qui una versione vecchia farebbe sembrare il viaggio «modificato altrove»
+    if (/^activity_(templates|programs|sessions|logs|benchmarks|progression_proposals|history)$/.test(table)) return null; // r355ag: Attività guidate ha la sua copia nel telefono; qui una decisione o un blocco per dolore arriverebbero vecchi
     var auth = hdr(init, input, 'authorization') + '|' + hdr(init, input, 'apikey');
     var range = hdr(init, input, 'range') + '|' + hdr(init, input, 'prefer') + '|' + hdr(init, input, 'accept');
     var who=auth;try{var tok=(auth.split('|')[0]||'').replace(/^Bearer\s+/i,'');var pl=JSON.parse(atob(tok.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(pl&&pl.sub)who='uid:'+pl.sub;}catch(e){}
@@ -475,7 +476,7 @@
   var saved={},ver=1;
   function touched(ms){for(var i=0;i<ms.length;i++){var v=ms[i].target.closest?ms[i].target.closest('.view'):(ms[i].target.parentElement&&ms[i].target.parentElement.closest('.view'));if(v)v.__ver=++ver;}}
   try{new MutationObserver(touched).observe(document.querySelector('main')||document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','hidden','open','style']});}catch(e){}
-  function save(k){k=norm(k);if(k==='viaggi')return; /* r343vg: Viaggi si disegna subito dalla sua copia; qui finirebbero anche note interne e un viaggio aperto al posto dell'elenco */
+  function save(k){k=norm(k);if(k==='viaggi'||k==='guidate')return; /* r343vg: Viaggi si disegna subito dalla sua copia; qui finirebbero anche note interne e un viaggio aperto al posto dell'elenco */
     if(!uid||!k)return;var el=view(k);if(el&&saved[key(k)]===(el.__ver||0)&&localStorage.getItem(key(k))!=null)return;if(!el||el.querySelector('.dcSnap')||!rich(el))return;
     if(k==='idee'&&!el.querySelector('.fbL .fbC'))return; /* r196 mai snapshot Idee vuoto/contatori 0 */
     if(k==='allenamento'&&!el.querySelector('.tr-tabs,.tr-tiles,#trBody .c'))return;

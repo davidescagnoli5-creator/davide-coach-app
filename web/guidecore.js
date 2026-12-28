@@ -160,7 +160,7 @@
   function agenda(p, S, logs, today) {
     const cal = p.starts ? weekOf(p.starts, today) : 1, M = {}; logs.forEach(l => { M[l.sid] = l; }); const L = S.filter(s => s.week <= p.open).map(s => ({ s, l: M[s.sid] || null, d: dateOf(p.starts, s) })).sort((a, b) => a.s.week - b.s.week || a.s.sort - b.s.sort), todo = L.filter(x => !x.l);
     const w = Math.max(1, Math.min(cal, p.open)), here = todo.filter(x => x.s.week === w), pick = here.find(x => x.d === today) || here.filter(x => x.d && x.d < today).pop() || here.find(x => !x.d) || (cal < 1 ? null : here[0]) || todo.filter(x => x.s.week < w).pop() || null;
-    return { cal, L, todo, pick: cal < 1 ? null : pick, next: cal < 1 ? todo[0] || null : null, today: !!(pick && pick.d === today), wait: cal >= 1 && !todo.length && p.open < p.weeks, end: !todo.length && p.open >= p.weeks };
+    return { cal, L, todo, pick: cal < 1 ? null : pick, next: cal < 1 || !pick ? todo[0] || null : null, /* next = la prossima, quando oggi non c'è niente da recuperare */ today: !!(pick && pick.d === today), wait: cal >= 1 && !todo.length && p.open < p.weeks, end: !todo.length && p.open >= p.weeks };
   }
   function progress(p, S, logs, today) {
     const M = {}; logs.forEach(l => { M[l.sid] = l; }); const W = [];
