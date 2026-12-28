@@ -160,6 +160,24 @@ async function menOf(r: any, p: any): Promise<string[]> {
   const { data, error } = await sb.rpc('com_audience', { p_pro: p.pro_id, p_space: p.space_id ?? null, p_group: p.group_id ?? null }); if (error) return [];
   const ok = new Set([p.pro_id, ...(data || []).filter((x: any) => x.on_).map((x: any) => x.client_id)]); return w.filter(x => ok.has(x));
 }
+/* A chi arriva l'avviso di un nuovo post: solo a chi può aprire quello spazio o gruppo (com_audience, le stesse regole che decidono chi lo vede)
+   e partecipa alla Community. Prima gli spazi riservati, come «Percorso con Davide», avvisavano anche chi non ne fa parte (27/12). */
+async function comTo(r: any): Promise<string[]> {
+  for (let i = 0; i < 2; i++) {
+    const { data, error } = await sb.rpc('com_audience', { p_pro: r.pro_id, p_space: r.space_id ?? null, p_group: r.group_id ?? null });
+    if (!error) return (data || []).filter((x: any) => x.on_).map((x: any) => x.client_id);
+  }
+  // regole non leggibili: si avvisano i clienti solo se lo spazio è aperto a tutti, altrimenti resta il coach
+  if (r.space_id != null) { const { data: s } = await sb.from('com_spaces').select('audience,visible,parent_id').eq('id', r.space_id).maybeSingle(); if (!s || s.audience !== 'all' || s.visible === false || s.parent_id != null) return []; }
+  const { data: cl } = await sb.from('profiles').select('id,prefs').eq('pro_id', r.pro_id);
+  let ids = (cl || []).filter((p: any) => p.prefs && p.prefs.community === true).map((p: any) => p.id);
+  if (r.group_id != null) {
+    const { data: gs } = await sb.from('client_groups').select('id').or(`id.eq.${r.group_id},parent_id.eq.${r.group_id}`);
+    const { data: gm } = await sb.from('group_members').select('client_id').in('group_id', (gs || []).map((g: any) => g.id));
+    const ok = new Set((gm || []).map((m: any) => m.client_id)); ids = ids.filter((i: string) => ok.has(i));
+  }
+  return ids;
+}
 async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   if (t === 'messages') {
     const to = r.sender === r.client_id ? r.pro_id : r.client_id, s = await prof(r.sender);
@@ -184,13 +202,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     return null;
   }
   if (t === 'com_posts') {
-    const { data: cl } = await sb.from('profiles').select('id,prefs').eq('pro_id', r.pro_id);
-    let ids = (cl || []).filter((p: any) => p.prefs && p.prefs.community === true).map((p: any) => p.id);
-    if (r.group_id != null) {
-      const { data: gs } = await sb.from('client_groups').select('id').or(`id.eq.${r.group_id},parent_id.eq.${r.group_id}`);
-      const { data: gm } = await sb.from('group_members').select('client_id').in('group_id', (gs || []).map((g: any) => g.id));
-      const ok = new Set((gm || []).map((m: any) => m.client_id)); ids = ids.filter((i: string) => ok.has(i));
-    }
+    const ids = await comTo(r);
     ids.push(r.pro_id);
     return { men: await menOf(r, r), to: ids.filter((i: string) => i !== r.author), cat: 'community', type: 'com_post', who: String(r.author_name || '').trim() || await whoOf(r.author, 'Community'), title: '1 nuovo post in community', body: 'Apri la community per leggerlo.', detail: ((r.author_name ? r.author_name + ': ' : '') + (cut(plain(r.body), 300) || (r.media_path ? mediaLab(r.media_type, '') : mediaOf(r.media)))).trim() || undefined, url: '/#community', tag: 'com-' + r.id, ref: 'com:' + r.id };
   }
