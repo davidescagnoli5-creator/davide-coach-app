@@ -57,10 +57,10 @@ assert.ok(nw.includes("sec:x.a==='pro'?'Professionista':x.a==='client'?'Cliente'
 assert.ok(nw.includes("return pts.filter(x=>x.a==='both'||x.a===role).map(x=>({sec:null,t:x.t,h:x.h,img:x.img,alt:x.alt,href:x.href,link:x.link}));"), 'cliente solo punti cliente senza intestazione (r305: img/link supportati)');
 assert.ok(nw.includes("const h=x.sec&&x.sec!==lastSec?"), 'intestazione solo quando sec presente (mai cliente)');
 assert.ok(nw.includes("{a:'pro',t:'Note esercizio: ogni tuo commento") && nw.includes("{a:'client',t:'Note esercizio: ogni tuo commento"), 'punti pro e client separati');
-for (const [f, v] of [['train', '20261227r347sv'], ['assist', '20261224r304nd']]) assert.ok(ix.includes(`/${f}.js?v=${v}`), `cache ${f}.js ${v}`);
+for (const [f, v] of [['train', '20261228r352it'], ['assist', '20261224r304nd']]) assert.ok(ix.includes(`/${f}.js?v=${v}`), `cache ${f}.js ${v}`);
 assert.ok(ix.includes('/news.js?v=20261227r343vg'), 'cache news.js');
-assert.ok(sw.includes("const BUILD = '20261227r351pr';"), 'sw BUILD');
-assert.ok(ver.includes('"web": "20261227r351pr"'), 'app-version web');
+assert.ok(sw.includes("const BUILD = '20261228r352it';"), 'sw BUILD');
+assert.ok(ver.includes('"web": "20261228r352it"'), 'app-version web');
 assert.ok(gt.split('\n').includes('note-delete'), 'guard note-delete in guard-tests.txt');
 
 // policy RLS esistente (repo completo): delete solo sender=auth.uid(), da preservare

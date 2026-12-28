@@ -57,6 +57,23 @@
   const INT = ['', 'Riposo attivo', 'Molto leggera', 'Leggera', 'Leggera', 'Moderata', 'Moderata', 'Intensa', 'Intensa', 'Molto intensa', 'Massimale'];
   const FEEL = ['', 'Pessima', 'Così così', 'Normale', 'Bene', 'Benissimo'];
 
+  // avviata e chiusa col cronometro di Meridian (acttimer.js): orari veri; ed = corretta a mano dopo, la fine si ricava dalla durata
+  const isRun = a => !!(a && a.source === 'manual' && a.extra && a.extra.run);
+  const srcOf = a => isRun(a) ? 'Meridian' : SRC[a.source] || a.source;
+  const spanOf = a => { if (!a.start_at) return null; const s = Date.parse(a.start_at), R = a.extra && a.extra.run, x = R ? !R.ed && R.end : a.extra && a.extra.end, e = x ? Date.parse(x) : 0; return [s, e > s ? e : s + (+a.min || 0) * 60000]; };
+  function whenOf(a) { const r = a._tm || (isRun(a) ? a : null); if (!r) return ''; const [s, e] = spanOf(r) || []; if (!s) return ''; const p = Math.round((!r.extra.run.ed && r.extra.run.pause || 0) / 60);
+    return `dalle ${hm(s)} alle ${hm(e)}${p ? ' con ' + p + ' min di pausa' : ''}`; }
+  /* stessa attività del cronometro e del dispositivo: coperta per buona parte, o anche solo in parte se il tipo è lo stesso
+     (partito in ritardo, «Termina» toccato tardi). Un esercizio di respiro dentro un'ora di palestra resta un'altra cosa. */
+  const FAM = {}; ['camminata camminata_veloce nordic escursione cane', 'corsa trail tapis', 'bici mtb ebike bici_citta cyclette rulli spinning', 'forza funzionale hiit circuito calisthenics corso', 'nuoto nuoto_libero'].forEach((l, i) => l.split(' ').forEach(k => { FAM[k] = i; }));
+  const kin = (a, b) => a === b || (a in FAM && FAM[a] === FAM[b]);
+  function sameRun(r, d) {
+    if (d.source === 'phone' && !d.start_at) return r.day === d.day && kin(r.type, d.type) && Math.abs((+r.min || 0) - (+d.min || 0)) <= 5;
+    const A = spanOf(r), B = spanOf(d); if (!A || !B) return false;
+    const ov = Math.min(A[1], B[1]) - Math.max(A[0], B[0]), a = A[1] - A[0], b = B[1] - B[0]; if (ov <= 0) return false;
+    return ov / Math.max(a, b) >= 0.6 || (kin(r.type, d.type) && ov / Math.min(a, b) >= 0.6);
+  }
+
   /* ritmo e calorie */
   function pace(a) {
     const t = tOf(a), m = +a.min, km = +a.km; if (!m || !km || !t.F.p) return '';
@@ -191,7 +208,7 @@
   const dur = m => { m = Math.round(+m || 0); if (!m) return ''; const h = Math.floor(m / 60); return h ? `${h} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : m + ' min'; };
   function line(a) {
     const t = tOf(a), P = [];
-    if (a.min) P.push(dur(a.min));
+    if (a.min) P.push(dur(a.min)); { const w = whenOf(a); if (w) P.push(w); }
     if (a.km) P.push(t.F.m ? nf(a.km * 1000) + ' m' : nf(a.km, 2) + ' km');
     const pc = pace(a); if (pc) P.push(pc);
     if (a.qty) P.push(nf(a.qty) + ' ' + (a.qty_unit || (typeof t.F.q === 'string' ? t.F.q : '')));
@@ -205,7 +222,7 @@
     return P.join(' · ');
   }
   function item(a, ro) {
-    const t = tOf(a), src = SRC[a.source] || a.source;
+    const t = tOf(a), src = srcOf(a);
     // si apre toccandola: dettaglio completo; quella inserita a mano dal cliente apre la sua scheda da modificare
     const ed = !ro && (a.source || 'manual') === 'manual' && !(a.extra && a.extra.fit);
     return `<button type="button" class="atvI${hot && hot === a.id ? ' hot' : ''}" ${ed ? `data-atv-ed="${a.id}"` : `data-atv-dt="${a.id}"${ro ? ` data-atv-c="${esc(a.client_id)}"` : ''}`}><span class="ic" aria-hidden="true">${t.e}</span><span class="g"><b>${esc(nameOf(a))}${a.start_at ? ' <span style="font-weight:400;color:var(--mut)">· ' + hm(a.start_at) + '</span>' : ''}<span class="atvBd">${esc(src)}</span>${isDet(a) ? '<span class="atvBd">Da confermare</span>' : ''}</b>
@@ -218,8 +235,15 @@
     const same = window.ACTFILE && ACTFILE.same, rich = a => ['km', 'kcal', 'avg_hr', 'max_hr', 'elev_m'].filter(k => a[k] != null).length + (a.extra && a.extra.gid ? 50 : 0) + Object.keys((a.extra && a.extra.fit) || {}).length + (a.extra && a.extra.fit && a.extra.fit.pwAvg ? 50 : 0);
     const Fi = same ? W.filter(a => a.source === 'file') : [], De = Fi.length ? W.filter(a => a.source !== 'file') : [], out = new Set();
     Fi.forEach(f => De.forEach(d => { if (same(f, d)) out.add(rich(f) >= rich(d) ? d.id : f.id); }));
-    return (A || []).filter(a => !a.hidden && !out.has(a.id) && !(a.source === 'phone' && W.some(w => w.day === a.day && w.type === a.type && Math.abs((+w.min || 0) - (+a.min || 0)) <= 5)));
+    const V = (A || []).filter(a => !a.hidden && !out.has(a.id) && !(a.source === 'phone' && W.some(w => w.day === a.day && w.type === a.type && Math.abs((+w.min || 0) - (+a.min || 0)) <= 5)));
+    // cronometro di Meridian e dispositivo: resta la riga del dispositivo (più dati), con nota, sforzo e orari messi in Meridian
+    const Rn = V.filter(isRun); if (!Rn.length) return V; const gone = new Set(), M = {};
+    Rn.forEach(r => { const d = V.filter(x => x.source !== 'manual' && !M[x.id] && sameRun(r, x)).sort((x, y) => rich(y) - rich(x) || (+y.min || 0) - (+x.min || 0))[0]; if (!d) return;
+      if (d.source === 'phone') return gone.add(d.id); // il telefono manda solo la durata: qui ci sono anche gli orari
+      gone.add(r.id); M[d.id] = Object.assign({}, d, { type: d.type === 'altro' ? r.type : d.type, note: d.note || r.note || '', intensity: d.intensity || r.intensity, feel: d.feel || r.feel, km: d.km ?? r.km, _tm: r }); });
+    return gone.size ? V.filter(a => !gone.has(a.id)).map(a => M[a.id] || a) : V;
   }
+  const seen = (A, id) => clean(A).find(x => String(x.id) === String(id)) || (A || []).find(x => String(x.id) === String(id));
   function stats(A, days) {
     const from = new Date(); from.setDate(from.getDate() - days + 1); const F = ymd(from);
     const X = clean(A).filter(a => a.day >= F);
@@ -261,6 +285,8 @@
   function mount() {
     const main = document.querySelector('main') || (document.querySelector('.view') || {}).parentNode; if (!main) return;
     if (!$('v-attivita')) main.insertAdjacentHTML('beforeend', '<section class="view" id="v-attivita"><div id="atvBox"><h1>Attività</h1><p class="sub">Entra con il tuo account per registrare le tue attività.</p></div></section>');
+    // riapertura su questa pagina: la sezione può averla già creata la copia salvata (perf.js), senza la pagina vera dentro → tasti morti
+    else if (!$('atvBox')) $('v-attivita').insertAdjacentHTML('beforeend', '<div id="atvBox"></div>');
     const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     [$('side'), $('tabs')].forEach(nav => {
       if (!nav || nav.querySelector('a[data-k="attivita"]')) return;
@@ -271,6 +297,7 @@
     });
   }
   function paint() {
+    try { dispatchEvent(new CustomEvent('dc-atv')); } catch (e) {}
     const box = $('atvBox'); if (box && location.hash.slice(1) === 'attivita') draw();
     trBanner(); if (window.SEGNATO) SEGNATO.draw();
   }
@@ -287,7 +314,7 @@
   }
   // attività iniziata e non salvata: si vede e si riprende da qui
   const draftHtml = () => { const x = window.SAVE && !isPro() && dc().me ? SAVE.find('act:new:').sort((p, q) => (q.v.at || 0) - (p.v.at || 0)) : []; return x.map(({ n, v }) => { const c = v.c || {}, t = T[c.type] || T.altro; return `<div class="atvOg atvDr"><span><b>${t.e} ${esc(c.type === 'altro' ? (c.name || t.n) : t.n)}: iniziata e non salvata</b><br><small>${esc([fmtDay(c.day), c.min ? dur(c.min) : '', c.km ? nf(c.km, 1) + ' km' : ''].filter(Boolean).join(' · '))}</small></span><button type="button" class="btn" data-atv-new="${esc(c.type || '')}">Continua</button></div>`; }).join(''); };
-  function draftBar() { ['atvDrA', 'atvDrT'].forEach((id, i) => { const p = i ? $('atvTrIn') : document.querySelector('#atvBox .atvTop'); let b = $(id); const h = p ? draftHtml() : ''; if (!h) { if (b) b.remove(); return; } if (!b) { b = document.createElement('div'); b.id = id; b.dataset.ptKeep = ''; } /* mai nella riga compatta in cima (pagetop.js): lì il dettaglio sparirebbe */ if (b.previousElementSibling !== p) p.after(b); if (b.innerHTML !== h) b.innerHTML = h; }); }
+  function draftBar() { ['atvDrA', 'atvDrT'].forEach((id, i) => { const p = i ? $('atvTrIn') : document.querySelector('#atvBox .atvTop'); let b = $(id); const h = p ? draftHtml() : ''; if (!h) { if (b) b.remove(); return; } if (!b) { b = document.createElement('div'); b.id = id; b.dataset.ptKeep = ''; } /* mai nella riga compatta in cima (pagetop.js): lì il dettaglio sparirebbe */ if (b.previousElementSibling !== p) p.after(b); if (b.innerHTML !== h) b.innerHTML = h; }); if (window.ACTTIMER) ACTTIMER.draw(); }
   addEventListener('dc-live', e => { if (e.detail.keys.some(k => /^live:[^:]*:act:/.test(k))) draftBar(); });
   // quante attività risultano segnate oggi, subito sotto il pulsante (24/12)
   function oggiHtml(A) {
@@ -300,7 +327,7 @@
     const { me } = dc(); if (!me || isPro()) { if (b) b.remove(); return; }
     if (!b) { b = document.createElement('div'); b.id = 'atvTrIn'; b.className = 'atvTrIn'; v.prepend(b); }
     const s = stats(L || [], 7);
-    b.innerHTML = `<span><b>Altre attività</b> (corsa, bici, nuoto, sport…): ${s.n ? s.n + ' negli ultimi 7 giorni, ' + dur(s.min) : 'nessuna negli ultimi 7 giorni'}.</span><button type="button" class="btn" data-atv-new="">Registra</button><a class="btn ghost" href="#attivita">Vedi tutte</a>`; draftBar();
+    b.innerHTML = `<span><b>Altre attività</b> (corsa, bici, nuoto, sport…): ${s.n ? s.n + ' negli ultimi 7 giorni, ' + dur(s.min) : 'nessuna negli ultimi 7 giorni'}.</span><button type="button" class="btn" data-at="pick">▶ Inizia</button><button type="button" class="btn ghost" data-atv-new="">Registra</button><a class="btn ghost" href="#attivita">Vedi tutte</a>`; draftBar();
   }
 
   /* ---------------- modulo di inserimento / modifica ---------------- */
@@ -311,15 +338,15 @@
     const isNew = !a.id; let cur = Object.assign({ day: today(), type: a.type || 'corsa' }, a);
     if (isNew && !a.start_at) { const d = new Date(); cur._t = pad(d.getHours()) + ':' + pad(d.getMinutes()); } else cur._t = a.start_at ? hm(a.start_at) : '';
     let showList = isNew && !a.type;
-    const lv = lvFind(a); let lvN = lv ? lv.n : ''; if (lv) { cur = Object.assign(cur, lv.v.c); showList = false; }
-    const lvPut = () => { if (!window.SAVE) return; const n = lvK(cur); if (lvN && lvN !== n) SAVE.drop(lvN); lvN = n; const c = Object.assign({}, cur); delete c.id; delete c.extra; SAVE.put(n, { at: Date.now(), c }); };
+    const lv = a._run ? null : lvFind(a); let lvN = lv ? lv.n : ''; if (lv) { cur = Object.assign(cur, lv.v.c); showList = false; }
+    const lvPut = () => { if (!window.SAVE || a._run) return; const n = lvK(cur); if (lvN && lvN !== n) SAVE.drop(lvN); lvN = n; const c = Object.assign({}, cur); delete c.id; delete c.extra; SAVE.put(n, { at: Date.now(), c }); };
     const lvEnd = () => { if (window.SAVE && lvN) SAVE.drop(lvN); lvN = ''; };
     const o = document.createElement('div'); o.className = 'atvO'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', isNew ? 'Registra attività' : 'Modifica attività'); o.dataset.keepOpen = '1';
     document.body.appendChild(o); let dirty = false;
-    const close = force => { if (dirty && !force) { if (window.SAVE && window.DC && DC.prof && DC.prof.role === 'client') { read(); lvPut(); toast('Non ancora salvata: la ritrovi così come l\'hai lasciata'); draftBar(); } else if (!confirm('Chiudere senza salvare?')) return; } o.remove(); removeEventListener('keydown', esck); };
+    const close = force => { if (dirty && !force) { if (window.SAVE && window.DC && DC.prof && DC.prof.role === 'client') { read(); lvPut(); toast(a._run ? 'Non ancora salvata: il cronometro resta aperto' : 'Non ancora salvata: la ritrovi così come l\'hai lasciata'); draftBar(); } else if (!confirm('Chiudere senza salvare?')) return; } o.remove(); removeEventListener('keydown', esck); };
     const esck = e => { if (e.key === 'Escape') close(); }; addEventListener('keydown', esck);
     const listHtml2 = q => { q = String(q || '').toLowerCase().trim();
-      return CATS.map(c => { const it = RAW.map(r => T[r[0]]).filter(t => t.cat === c && (!q || t.n.toLowerCase().includes(q) || t.k.includes(q)));
+      return CATS.map(c => { const it = RAW.map(r => T[r[0]]).filter(t => t.cat === c && (!q || t.n.toLowerCase().includes(q) || t.k.includes(q) || (t.k === 'forza' && 'palestra'.includes(q))));
         return it.length ? `<p>${esc(c)}</p>` + it.map(t => `<button type="button" data-atv-ty="${t.k}" class="${t.k === cur.type ? 'on' : ''}"><span>${t.e}</span>${esc(t.n)}</button>`).join('') : ''; }).join('') || `<p>Nessuna corrispondenza</p><button type="button" data-atv-ty="altro" data-nm="${esc(q)}"><span>✨</span>Usa "${esc(q)}" come attività</button>`; };
     const paintF = () => {
       const t = T[cur.type] || T.altro, F = t.F, ro = cur.source && cur.source !== 'manual';
@@ -378,10 +405,13 @@
     if (!a.min && !a.km && !a.qty) { toast('Indica almeno durata, distanza o quantità'); return false; }
     if (a.day > today()) { toast('La data non può essere nel futuro'); return false; }
     let start = null; if (a._t) { const d = new Date(a.day + 'T' + a._t + ':00'); if (!isNaN(d)) start = d.toISOString(); }
+    const rx = a.extra && a.extra.run; let ex0 = a.extra || {};
+    if (rx) { const o = (L || []).find(x => x.id === a.id) || {}; const same = o.start_at && o.day === a.day && hm(o.start_at) === a._t; if (same) start = o.start_at; if (!same || +o.min !== +a.min) ex0 = Object.assign({}, ex0, { run: Object.assign({}, rx, { ed: 1 }) }); }
+    if (a._run) ex0 = Object.assign({}, ex0, { run: { ed: 1 } });
     const est = a.kcal ? null : kcalEst(a);
     const row = { day: a.day, start_at: start, type: a.type, name: a.type === 'altro' ? a.name : (a.name || T[a.type].n), min: a.min, km: a.km ?? null, kcal: a.kcal ?? null,
       intensity: a.intensity || null, avg_hr: a.avg_hr ?? null, max_hr: a.max_hr ?? null, steps: a.steps ?? null, elev_m: a.elev_m ?? null, qty: a.qty ?? null, qty_unit: a.qty_unit || '',
-      feel: a.feel || null, note: a.note || '', extra: Object.assign({}, a.extra || {}, { kcalEst: est }), updated_at: new Date().toISOString() };
+      feel: a.feel || null, note: a.note || '', extra: Object.assign({}, ex0, { kcalEst: est }), updated_at: new Date().toISOString() };
     if (a.source && a.source !== 'manual') delete row.name; // il nome originale del dispositivo resta
     L = L || [];
     let r;
@@ -390,12 +420,15 @@
       r = await sb.from('activities').update(row).eq('id', a.id).select().maybeSingle();
       if (r.error) { if (prev) L[i] = prev; cacheSet(); paint(); toast('Non salvata: ' + r.error.message); return false; }
     } else {
+      if (a._run) row.ext_id = 'run:' + a._run;
       const tmp = Object.assign({ id: 'tmp' + Date.now(), client_id: me.id, source: 'manual' }, row); L.unshift(tmp); L.sort((x, y) => x.day < y.day ? 1 : x.day > y.day ? -1 : 0); cacheSet(); paint();
       r = await sb.from('activities').insert(Object.assign({ client_id: me.id, source: 'manual' }, row)).select().maybeSingle();
       const i = L.indexOf(tmp);
+      if (r.error && r.error.code === '23505' && a._run) { if (i >= 0) L.splice(i, 1); if (window.ACTTIMER) ACTTIMER.closeForm(); await refresh(); toast('Era già salvata da un altro dispositivo'); return true; }
       if (r.error) { if (i >= 0) L.splice(i, 1); cacheSet(); paint(); toast('Non salvata: ' + r.error.message); return false; }
       if (r.data && i >= 0) { const j = L.findIndex(x => x.id === r.data.id); if (j >= 0 && j !== i) L.splice(i, 1); else L[i] = r.data; }
     }
+    if (a._run && window.ACTTIMER) ACTTIMER.closeForm();
     /* quello che hai appena salvato si vede sempre: via i filtri che lo nasconderebbero, riga evidenziata e portata a schermo */
     if (fType && fType !== row.type) fType = ''; { const dd = Math.round((new Date(today() + 'T12:00') - new Date(row.day + 'T12:00')) / 864e5); if (dd >= fDays) fDays = [7, 30, 90, 365].find(x => dd < x) || 365; }
     hot = (r.data && r.data.id) || a.id || null; setTimeout(() => { hot = null; }, 6000);
@@ -418,11 +451,11 @@
   /* dettaglio completo di un'attività (actdetail.js). cid: cliente, quando la apre il coach (elenco o avviso). true se si è aperta */
   async function openDetail(id, cid) {
     const { sb, me } = dc(); if (!sb || !me || !window.ACTDET) return false;
-    const own = !cid || cid === me.id, A = (own ? L : CO[cid]) || []; let a = A.find(x => String(x.id) === String(id));
+    const own = !cid || cid === me.id, A = (own ? L : CO[cid]) || []; let a = seen(A, id);
     if (!a) { const q = sb.from('activities').select('*').eq('id', id); const r = await (cid ? q.eq('client_id', cid) : q).maybeSingle(); a = r && r.data; }
     if (!a) { toast('Questa attività non c\'è più'); return false; }
     const mine = a.client_id === me.id;
-    window.ACTDET.open(a, { t: tOf(a), name: nameOf(a), src: SRC[a.source] || a.source, own: mine, edit: () => form(a), ownMax: Math.max(0, ...A.map(x => +x.max_hr || 0)) });
+    window.ACTDET.open(a, { t: tOf(a), name: nameOf(a), src: srcOf(a), tm: whenOf(a) && (a._tm ? 'Cronometro Meridian: ' : '') + whenOf(a), own: mine, edit: () => form(a), ownMax: Math.max(0, ...A.map(x => +x.max_hr || 0)) });
     return true;
   }
   document.addEventListener('click', e => {
@@ -505,8 +538,10 @@
   if (!hs()) { let n = 0; const t = setInterval(() => { if (hs() || ++n > 40) clearInterval(t); }, 250); }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && dc().me && !isPro()) refresh(); });
   mount(); route();
-  const byId = id => (L || []).find(x => String(x.id) === String(id));
+  const byId = id => seen(L || [], id);
   window.ATTIVITA = { catalog: T, form, openDetail, reload: () => refresh(), aiText, guess, kcalEst, pace,
+    // per il cronometro (acttimer.js): elenco in memoria, orari leggibili, riga appena salvata messa in elenco ed evidenziata
+    list: () => L, when: whenOf, put: r => { L = L || []; const i = L.findIndex(x => x.id === r.id); if (i >= 0) L[i] = r; else L.unshift(r); L.sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : String(b.start_at || '').localeCompare(String(a.start_at || ''))); if (fType && fType !== r.type) fType = ''; hot = r.id; setTimeout(() => { hot = null; }, 6000); cacheSet(); paint(); },
     // per «Segnato oggi» (segnato.js): attività di un giorno, titolo leggibile, apri e togli (già confermato lì)
     of: day => clean(L || []).filter(a => a.day === day).map(a => ({ id: a.id, at: a.start_at || a.created_at, i: tOf(a).e, t: nameOf(a), sub: [line(a), a.source === 'manual' ? '' : 'da ' + (SRC[a.source] || a.source)].filter(Boolean).join(' · '), min: +a.min || 0, manual: a.source === 'manual', det: !!window.ACTDET && (a.source !== 'manual' || !!(a.extra && a.extra.fit)) })),
     title: a => nameOf(a) + (a.min ? ' ' + dur(a.min) : ''), open: id => { const a = byId(id); if (!a) return; if (a.source === 'manual' && !(a.extra && a.extra.fit) || !window.ACTDET) form(a); else openDetail(id); }, remove: id => { const a = byId(id); return a ? del(a, true) : null; } };
