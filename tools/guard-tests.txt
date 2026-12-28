@@ -138,5 +138,6 @@ vocali-chat
 viaggi
 vocali-gruppo
 menzioni
+avvisi-membri
 promemoria-datati
 cronometro
