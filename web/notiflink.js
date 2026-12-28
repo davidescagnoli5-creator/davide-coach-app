@@ -28,6 +28,13 @@
     const map = { wl: 'wl', en: 'en', formdone: 'formdone', form: 'form', fb: 'fb', fbc: 'fb', fbm: 'fb', fbst: 'fb', nc: 'nc', act: 'act', map: 'map', mapst: 'map', maprp: 'map', wk: 'wk', ap: 'ap', apst: 'ap', msg: 'msg', pe: 'pe', ph: 'ph', fd: 'fd', com: 'com', comc: 'comc', spreq: 'spreq', spreqok: 'spreq', spreqno: 'spreq', board: 'board', meal: 'meal', supp: 'supp', sub: 'sub', air: 'air', wr: 'wr', wc: 'wc', pt: 'pt' };
     return map[m[1]] ? map[m[1]] + '-' + m[2] : '';
   }
+  /* r354 (Davide 28/12): quale pasto. Dall'elenco lo dice la riga (ref fd:ID). La push porta solo cliente e giorno, e sul telefono le push dello stesso
+     cliente e giorno si sostituiscono: quella toccata è sempre l'ultima, cioè la riga più recente in Notifiche. */
+  async function mealOf(o, tag, cid, day) {
+    let id = (/^fd:(\d+)/.exec(o.ref || '') || [])[1];
+    if (!id && o.n) try { const r = await dc().sb.from('notifications').select('ref,created_at').eq('user_id', dc().me.id).like('url', '%n=' + encodeURIComponent(tag)).order('created_at', { ascending: false }).limit(1); id = (/^fd:(\d+)/.exec(((r.data || [])[0] || {}).ref || '') || [])[1]; } catch (e) {}
+    const f = id ? await one('food_diary', 'id,client_id,day,meal', +id) : null; return f && f.client_id === cid && f.day === day ? f.meal || '' : '';
+  }
   async function run(o) {
     const D = await ready(); if (!D) return false;
     const pro = D.prof.role === 'pro';
@@ -55,10 +62,11 @@
     if (pro && (k === 'nc' || k === 'fd' || k === 'pe' || k === 'act')) {
       let cid = v, tab = k === 'fd' ? 'dia' : k === 'pe' ? 'prog' : 'sum';
       if (k === 'pe' && !o.n) { const e = await one('progress_entries', 'id,client_id', String(v).split(':')[0]); cid = e && e.client_id; } /* dal ref vecchio pe:RIGA; nel tag c'è già il cliente */
-      let day = ''; if (k === 'fd') { if (/^[0-9a-f-]{36}/i.test(v)) { cid = v.slice(0, 36); day = v.slice(37); } else { const d = await one('food_diary', 'id,client_id,day', +v); cid = d && d.client_id; day = d && d.day; } }
+      let day = '', meal = ''; if (k === 'fd') { if (/^[0-9a-f-]{36}/i.test(v)) { cid = v.slice(0, 36); day = v.slice(37); } else { const d = await one('food_diary', 'id,client_id,day', +v); cid = d && d.client_id; day = d && d.day; }
+        meal = await mealOf(o, tag, cid, day); }
       if (k === 'act') { const a = await one('activities', 'id,client_id', +v); cid = a && a.client_id; }
       if (k === 'act' && cid) tab = 'atv'; /* l'attività si vede nella scheda Attività, non nel Riepilogo */
-      if (cid && window.COACHAPP && COACHAPP.open) { if (day && window.DIARY && DIARY.setDay) DIARY.setDay(day); /* r329: il giorno del pasto, non sempre oggi */ COACHAPP.open(cid, tab);
+      if (cid && window.COACHAPP && COACHAPP.open) { if (day && window.DIARY && DIARY.setDay) DIARY.setDay(day); /* r329: il giorno del pasto, non sempre oggi */ if (k === 'fd' && window.DIARY && DIARY.focusMeal) DIARY.focusMeal(cid, day, meal); COACHAPP.open(cid, tab);
         if (k === 'act') { const f = await fnReady(() => window.ATTIVITA && ATTIVITA.openDetail, 1500); if (f) await f(+v, cid); }
         return true; } go('clienti'); return true;
     }
@@ -103,7 +111,7 @@
   /* campanella e notifiche dell'app: apri un indirizzo/ref di notifica come farebbe il tocco sulla push */
   function open(url, ref) {
     const raw = String(url || '').split('#')[1] || '', h = raw.split(/[?&]/)[0];
-    if (/[?&](n|ref|xf)=/.test(raw)) { location.hash = '#' + raw; return; } /* theme.js ripulisce e lancia dc-nlink */
+    if (/[?&](n|ref|xf)=/.test(raw)) { location.hash = '#' + raw + (/[?&]n=fd-/.test(raw) && ref && !/[?&]ref=/.test(raw) ? '&ref=' + encodeURIComponent(ref) : ''); return; } /* theme.js ripulisce e lancia dc-nlink */
     if (ref && fromRef(ref)) { try { sessionStorage.setItem(KEY, JSON.stringify({ sec: h, n: '', ref, t: Date.now() })); } catch (e) {} if (h) go(h); setTimeout(check, 0); return; }
     if (h) go(h);
   }

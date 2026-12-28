@@ -477,6 +477,7 @@
     if (selC && !D.cl.find(c => c.id === selC)) selC = null;
     if (!selC) {
       const CP = window.COACHPRO; if (CP && !CP.ready()) await withTimeout(CP.load('cache'), 1500).catch(() => {}); /* r210 elenco mai bloccato da meta coachpro */
+      if (selC) return; /* r354: durante l'attesa una notifica ha aperto la scheda di un cliente: l'elenco non la copre più (app avviata dalla push, si restava sull'elenco) */
       const mt = id => CP ? CP.meta(id) : { ctype: '', active: true };
       const types = CP ? CP.types() : [];
       const CX = window.CLX;
