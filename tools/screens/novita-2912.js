@@ -54,5 +54,8 @@ async function shoot(b, o) {
     ok(pro ? r.sec.includes('Professionista') && r.sec.includes('Cliente') : !r.sec.length, T + 'etichette di ruolo giuste', r.sec); ok(r.img === r.pts && r.fit, T + 'ogni punto ha la sua immagine, finestra dentro lo schermo', r); await x.screenshot({ path: `${OUT}/novita2912-${role}-${w}.png` });
     await x.click('#dcNewsOk'); ok(!await x.locator('#dcNews').count(), T + '«Ho capito» chiude'); await x.context().close();
     const y = await open(role, w, [IDS[0] + ':' + role + (pro ? ':both' : '')]); r = await read(y); ok(C2.every(h => r.h.includes(h)) && r.img === r.pts && r.fit, T + 'all\'apertura dopo: Community e Dashboard, con immagini', r); await y.screenshot({ path: `${OUT}/novita2912-b-${role}-${w}.png` }); ok(!(y._errs || []).length, T + 'nessun errore', y._errs); await y.context().close();
+    /* 27 e 28/12: due pop-up, sempre con immagini e lato giusto */
+    const K = pro ? ':pro:both' : ':client'; for (const [seen, own, proOnly] of [[[...IDS, 'r362sf'], 'Salta un esercizio', ''], [[...IDS, 'r362sf', 'r365al'], 'Chiama qualcuno con @', 'Il numero sulla campanella si azzera']]) {
+      const z = await open(role, w, seen.map(i => i + K)); r = await read(z); ok(r.h.includes(own) && r.img === r.pts && r.fit && (!proOnly || r.h.includes(proOnly) === pro) && !r.h.some(h => /guidat/i.test(h)), T + `«${own}»: immagini e lato giusti`, r); await z.screenshot({ path: `${OUT}/novita2912-${seen.length}-${role}-${w}.png` }); await z.context().close(); }
   } catch (e) { ok(false, T + String(e.message || e).split('\n')[0]); } })));
   await b.close(); srv.close(); console.log(fail ? fail + ' ERRORI' : 'tutto ok'); process.exit(fail ? 1 : 0); })();
