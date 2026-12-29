@@ -87,6 +87,8 @@
     ['clienti', 'Nuovo cliente', 'aggiungi invita cliente codice', 'Nuovo cliente', 'p'],
     ['notifiche', 'Come e quando avvisarti', 'impostazioni avvisi email telegram whatsapp orari', 'Come e quando', 'p'],
     ['notifiche', 'Numero rosso sull\'icona', 'badge numero icona', 'Numero rosso', 'p'],
+    ['agenda', 'Prenota una call', 'prenotare chiamata videochiamata consulenza appuntamento coach', 'Prenota una call', 'c'],
+    ['agenda', 'Link per prenotare una call', 'calendario calendly prenotazione chiamata clienti', 'Prenotazioni online', 'p'],
     ['agenda', 'Prenotazioni online', 'booking prenota appuntamento', 'Prenotazioni online', 'p'],
     ['agenda', 'Collega il tuo calendario', 'google calendar ical sincronizza calendario', 'Il tuo calendario', ''],
     ['collaboratori', 'Organigramma', 'team struttura ruoli', 'Organigramma', 'p'],

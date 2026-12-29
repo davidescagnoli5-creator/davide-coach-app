@@ -741,7 +741,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   }
 
   /* ---------------- agenda e prenotazioni ---------------- */
-  let agW = 0;
+  let agW = 0, hoursKo = false;
   const DAYS = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
   const monday = off => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + off * 7); return d; };
   const gcal = a => { // ora di Roma (non UTC): formato locale + ctz, così Google mostra l'orario giusto
@@ -755,6 +755,8 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     const m = monday(agW), e = new Date(m.getTime() + 7 * DAY);
     const A = D.appts.filter(a => a.status !== 'cancelled' && new Date(a.starts_at) >= m && new Date(a.starts_at) < e);
     const R = D.appts.filter(a => a.status === 'requested' && new Date(a.starts_at) > Date.now());
+    // r361: gli orari arrivano in sottofondo; aprendo subito l'Agenda il modulo era vuoto e «Salva orari» cancellava quelli veri
+    if (!D.hours) { const r = await dc().sb.from('pro_hours').select('*').eq('pro_id', dc().me.id).maybeSingle().then(x => x, () => ({ error: 1 })); hoursKo = !!r.error; if (r.data && !D.hours) D.hours = r.data; } else hoursKo = false;
     const H = D.hours || { booking: false, slot_min: 60, hours: {}, absences: [], kinds: 'Visita, Consulenza online, Allenamento' };
     box.innerHTML = `<h1>Agenda</h1><p class="sub">Visite, consulenze e allenamenti. Se attivi le prenotazioni online, i clienti prenotano da soli negli orari liberi e tu confermi.</p>
       <div class="cpRow"><button class="btn" data-a="ap-new">+ Nuovo appuntamento</button><button class="btn ghost" data-a="ap-ics">Scarica per Google/Apple Calendar</button></div>
@@ -764,6 +766,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         return `<div class="cpDay" data-day="${iso(d)}"><h3>${d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'short' })}${iso(d) === iso(new Date()) ? ' <span class="cpTag">oggi</span>' : ''}</h3>${L.length ? `<div class="cpL" style="margin:0">${L.map(a => apItem(a, true)).join('')}</div>` : '<p class="note" style="margin:0">Libero</p>'}</div>`; }).join('')}</div>
       <div class="cpBox" id="cpHours"><h3>Prenotazioni online</h3><label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-f="booking" ${H.booking ? 'checked' : ''}> I clienti possono prenotare negli orari liberi</label>
         <div class="cpF"><label>Durata appuntamento (minuti)<input type="number" min="15" max="240" step="15" data-f="slot" value="${H.slot_min}"></label><label class="w">Tipi di appuntamento (separati da virgola)<input data-f="kinds" value="${esc(H.kinds)}"></label>
+        <label class="w">Link per prenotare una call con te (i clienti vedono il pulsante «Prenota una call» in Messaggi e Appuntamenti)<input type="url" inputmode="url" data-f="link" placeholder="https://…" value="${esc((H.hours || {}).link || '')}"></label>
         ${DAYS.map((d, i) => `<label>${d}<input data-f="h${i + 1}" placeholder="09:00-13:00, 15:00-19:00" value="${esc(((H.hours || {})[i + 1] || []).map(x => x.join('-')).join(', '))}"></label>`).join('')}
         <label class="w">Assenze (una per riga: dal-al, es. 2026-12-24 2026-12-27)<textarea data-f="abs" rows="2">${esc((H.absences || []).map(x => x.from + ' ' + x.to).join('\n'))}</textarea></label></div>
         <button class="btn ghost" data-a="ap-hours">Salva orari</button></div>`;
@@ -816,6 +819,19 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     } return out;
   }
   let bookSel = null;
+  /* «Prenota una call» (Mirko 29/12, r361): il link lo mette ogni coach in Agenda > Prenotazioni online (pro_hours.hours.link), nessuna colonna nuova.
+     Il cliente lo trova nella chat col coach e in Appuntamenti; se il coach usa solo gli orari liberi dell'app, il pulsante apre Appuntamenti. */
+  const bookUrl = u => { try { const x = new URL(String(u || '').trim()); return x.protocol === 'https:' && x.hostname.includes('.') ? x.href : ''; } catch (e) { return ''; } };
+  const bookBtn = (H, cls) => { const u = bookUrl(((H || {}).hours || {}).link); return u ? `<a class="${cls}" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center" data-bookcall href="${esc(u)}" target="_blank" rel="noopener">📅 Prenota una call</a>` : ''; };
+  let bookH = null;
+  async function bookSlot(el) { // chat del cliente: riga sotto il nome del coach
+    const { sb, me, prof } = dc(); if (!el || !sb || !me || !prof || prof.role !== 'client' || !prof.pro_id) return;
+    const paint = H => { const h = bookBtn(H, 'btn ghost') || (H && H.booking ? '<a class="btn ghost" data-bookcall href="#agenda">📅 Prenota un appuntamento</a>' : ''); el.innerHTML = h; el.hidden = !h; };
+    if (bookH && bookH.pro === prof.pro_id) paint(bookH.H); if (bookH && bookH.pro === prof.pro_id && Date.now() - bookH.at < 3e5) return;
+    const pro = prof.pro_id, H = await q(sb.from('pro_hours').select('*').eq('pro_id', pro).maybeSingle()); if (!H && bookH && bookH.pro === pro) return;
+    bookH = { pro, H, at: Date.now() }; const n = el.isConnected ? el : $('chBook'); if (n) { el = n; paint(H); }
+  }
+  window.BOOKCALL = { slot: bookSlot };
   async function drawAgendaClient(box) {
     const { sb, me, prof } = dc();
     if (!me) { box.innerHTML = '<h1>Appuntamenti</h1><p class="sub">Entra con il tuo account per vedere i tuoi appuntamenti.</p>'; return; }
@@ -825,7 +841,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     let slots = []; if (H && H.booking) { const busy = await q(sb.rpc('busy_slots', { p_from: new Date().toISOString(), p_to: new Date(Date.now() + 15 * DAY).toISOString() })) || []; slots = freeSlots(H, busy); }
     const byDay = slots.reduce((m, s) => ((m[iso(new Date(s))] = m[iso(new Date(s))] || []).push(s), m), {});
     const kinds = ((H && H.kinds) || 'Visita').split(',').map(s => s.trim()).filter(Boolean);
-    box.innerHTML = `<h1>Appuntamenti</h1><p class="sub">Visite e consulenze con il tuo coach.</p>
+    box.innerHTML = `<h1>Appuntamenti</h1><p class="sub">Visite e consulenze con il tuo coach.</p>${bookBtn(H, 'btn') ? `<div class="cpRow">${bookBtn(H, 'btn')}<span class="note">Si apre il calendario del coach: scegli giorno e ora.</span></div>` : ''}
       <h2 style="font-size:18px">In programma</h2><div class="cpL">${up.map(a => apItem(a, false)).join('') || '<p class="note">Nessun appuntamento in programma.</p>'}</div>
       ${H && H.booking ? `<h2 style="font-size:18px">Prenota</h2>${slots.length ? `<label class="note">Tipo <select id="cpBk">${kinds.map(k => `<option>${esc(k)}</option>`).join('')}</select></label>
         ${Object.entries(byDay).map(([d, L]) => `<div class="cpDay"><h3>${new Date(d).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'short' })}</h3><div class="cpSlots">${L.map(s => `<button type="button" data-slot="${s}" class="${bookSel === s ? 'on' : ''}">${fmtT(s)}</button>`).join('')}</div></div>`).join('')}
@@ -1031,9 +1047,10 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
           if (isPro() && p && p.client_id) await sendMsg(p.client_id, `📅 ${p.status === 'requested' ? 'Non riesco a confermare' : 'Annullato'}: ${p.title || p.kind}, ${fmtDT(p.starts_at)}. Scrivimi e troviamo un altro orario.`);
           if (!isPro()) await sendMsg(null, `📅 Ho annullato l'appuntamento del ${fmtDT((await q(sb.from('appointments').select('starts_at').eq('id', +x).single()) || {}).starts_at || Date.now())}.`);
           toast('Annullato'); isPro() ? refresh() : drawAgendaClient(host); }; }
-      else if (a === 'ap-hours') { const F = $('cpHours'); const g = k => F.querySelector(`[data-f="${k}"]`); const hours = {};
+      else if (a === 'ap-hours') { if (hoursKo) return toast('Orari non caricati dal server: riapri Agenda e riprova'); const F = $('cpHours'); const g = k => F.querySelector(`[data-f="${k}"]`); const hours = {};
         for (let i = 1; i <= 7; i++) { const v = g('h' + i).value.trim(); if (!v) continue; const L = v.split(',').map(s => s.trim().split('-').map(t => t.trim())).filter(p => p.length === 2 && /^\d{1,2}:\d{2}$/.test(p[0]) && /^\d{1,2}:\d{2}$/.test(p[1])).map(p => p.map(t => t.padStart(5, '0')));
           if (!L.length) return toast(`Orari di ${DAYS[i - 1]} non validi: usa 09:00-13:00`); hours[i] = L; }
+        const lk = g('link').value.trim(); if (lk) { if (!bookUrl(lk)) return toast('Link non valido: deve iniziare con https://'); hours.link = lk; }
         const absences = g('abs').value.split('\n').map(s => s.trim().split(/\s+/)).filter(p => /^\d{4}-\d{2}-\d{2}$/.test(p[0])).map(p => ({ from: p[0], to: /^\d{4}-\d{2}-\d{2}$/.test(p[1] || '') ? p[1] : p[0] }));
         done(await sb.from('pro_hours').upsert({ pro_id: me.id, booking: g('booking').checked, slot_min: Math.max(15, Math.min(240, +g('slot').value || 60)), hours, absences, kinds: g('kinds').value.trim() || 'Visita', updated_at: new Date().toISOString() }), 'Orari salvati'); }
       else if (a === 'bk-send') { if (!bookSel) return; const H = host._H; const s = new Date(bookSel);

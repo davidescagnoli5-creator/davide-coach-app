@@ -50,8 +50,10 @@
 .plAb{border:0;background:none;color:var(--blu);font-weight:700;font-size:13px;cursor:pointer;padding:2px 0 2px 54px}
 .plOp,.plDy{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.plOp button,.plDy button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;color:inherit;min-height:34px}.plOp button.on,.plDy button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .plDyB{border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin:8px 0;background:var(--ice)}
+.pvSel{display:block;margin:4px 0 10px;font-size:13px;color:var(--mut)}.pvSel select{display:block;width:100%;max-width:520px;box-sizing:border-box;margin-top:4px;min-height:48px;border:1.5px solid var(--blu);border-radius:14px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;font-weight:700;padding:8px 12px;text-overflow:ellipsis;cursor:pointer}
+.pvCo{position:relative;display:flex;align-items:center;gap:8px;width:fit-content;max-width:100%;min-height:44px;margin:4px 0 16px;padding:8px 14px;border:1.5px solid color-mix(in srgb,var(--blu) 35%,var(--line));border-radius:16px;background:var(--ice);color:var(--blu2,var(--blu));font:inherit;font-size:14.5px;font-weight:800;text-align:left;cursor:pointer}.pvCo::after{content:"";position:absolute;left:20px;bottom:-7px;width:11px;height:11px;background:inherit;border:solid color-mix(in srgb,var(--blu) 35%,var(--line));border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 .pvD,.pvOp{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}.pvD button,.pvOp button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;color:inherit;min-height:34px}.pvD button.on,.pvOp button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
-.pvG{border:0;background:none;color:inherit;font:inherit;font-size:12px;opacity:.8;cursor:pointer;padding:0 2px;text-decoration:underline dotted}.pvG.on{color:var(--blu);opacity:1;font-weight:700}.pvG s{opacity:.6;font-weight:400}.pvGE{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px 30px;font-size:13px}.pvGE input{width:84px;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;font:inherit;background:var(--bg);color:inherit}.pvGE button{border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}.pvGE .ok{background:var(--blu);border-color:var(--blu);color:#fff;font-weight:700}.pvGH{display:block;margin-top:6px;color:var(--blu)}.pvGPv{display:block;flex-basis:100%;font-size:13px;color:var(--mut)}.pvGPv b{color:inherit}.pvAsk{display:block;margin-top:8px;padding:10px 12px;border:1.5px solid var(--blu);border-radius:14px;background:color-mix(in srgb,var(--blu) 7%,var(--bg));font-size:13.5px}.pvAsk b{display:block;margin-bottom:6px}.pvAsk button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer;margin-right:6px;min-height:36px}.pvAsk button.ok{background:var(--blu);border-color:var(--blu);color:#fff}.pvDone{display:block;margin-top:8px;color:var(--blu);font-weight:600}.pvA{border:0;background:none;color:var(--blu);font-weight:700;font-size:12px;cursor:pointer;padding:0;margin-left:6px}.mfL .pvL{margin:2px 0 6px 0;display:flex;flex-direction:column;align-items:stretch;gap:4px}.pvL button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:5px 8px;cursor:pointer;color:inherit;font:inherit;font-size:13px}.pvL .pvX{justify-content:center;color:var(--mut);font-weight:700;border-style:dashed}.pvL button.on{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 8%,var(--bg))}.pvL img,.pvL .ic{width:28px;height:28px;border-radius:7px;object-fit:contain;flex:none}
+.pvG{border:0;background:none;color:inherit;font:inherit;font-size:12px;opacity:.8;cursor:pointer;padding:0 2px;text-decoration:underline dotted}.pvG.on{color:var(--blu);opacity:1;font-weight:700}.pvG s{opacity:.6;font-weight:400}.pvGE{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px 30px;font-size:13px}.pvGE input{width:84px;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;font:inherit;background:var(--bg);color:inherit}.pvGE button{border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}.pvGE .ok{background:var(--blu);border-color:var(--blu);color:#fff;font-weight:700}.pvGH{display:block;margin-top:6px;color:var(--blu)}.pvGPv{display:block;flex-basis:100%;font-size:13px;color:var(--mut)}.pvGPv b{color:inherit}.pvAsk{display:block;margin-top:8px;padding:10px 12px;border:1.5px solid var(--blu);border-radius:14px;background:color-mix(in srgb,var(--blu) 7%,var(--bg));font-size:13.5px}.pvAsk b{display:block;margin-bottom:6px}.pvAskB{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pvAskB button{margin:0!important;min-height:42px!important}.pvCd{border-top:1px solid var(--line);padding:4px 0}.pvCd summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;gap:8px}.pvCd summary::before{content:'›';color:var(--blu);font-size:20px;transition:transform .15s}.pvCd[open] summary::before{transform:rotate(90deg)}.pvCd p{margin:0 0 12px!important}.pvAsk button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer;margin-right:6px;min-height:36px}.pvAsk button.ok{background:var(--blu);border-color:var(--blu);color:#fff}.pvDone{display:block;margin-top:8px;color:var(--blu);font-weight:600}.pvA{border:0;background:none;color:var(--blu);font-weight:700;font-size:12px;cursor:pointer;padding:0;margin-left:6px}.mfL .pvL{margin:2px 0 6px 0;display:flex;flex-direction:column;align-items:stretch;gap:4px}.pvL button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:5px 8px;cursor:pointer;color:inherit;font:inherit;font-size:13px}.pvL .pvX{justify-content:center;color:var(--mut);font-weight:700;border-style:dashed}.pvL button.on{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 8%,var(--bg))}.pvL img,.pvL .ic{width:28px;height:28px;border-radius:7px;object-fit:contain;flex:none}
 .plM{padding:0!important;overflow:hidden}.plM.on{border-color:var(--blu)!important}
 .plMh{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:11px 14px;cursor:pointer;min-height:56px}
 .plMh .t{width:46px;flex:none;font-weight:800;font-size:13px;color:var(--blu2)}.plMh .g{flex:1;min-width:0}.plMh .g b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.plMh small{display:block;color:var(--mut);font-size:12px;font-weight:400}
@@ -1597,7 +1599,31 @@ ${setPos === 'bottom' ? setHtml() : ''}
     return Object.assign({}, P, { meals: d.meals || [], p, c, f, kcal: R(d.kcal || p * 4 + c * 4 + f * 9), _day: k,
       weeks: Array.isArray(P.weeks) ? P.weeks.map(w => { const wp = R(w.p * rt('p', p)), wc = R(w.c * rt('c', c)), wf = R(w.f * rt('f', f)); return Object.assign({}, w, { p: wp, c: wc, f: wf, kcal: wp * 4 + wc * 4 + wf * 9 }); }) : P.weeks });
   }
-  function dayBar(P) { const k = dayIdx(P); if (k < 0) return ''; return `<div class="pvD" role="group" aria-label="Giornata">${P.days.map((d, j) => `<button type="button" data-pvd="${j}" class="${j === k ? 'on' : ''}">${esc(d.n || 'Giornata ' + (j + 1))}</button>`).join('')}</div>`; }
+  // da 3 giornate in su: menù a tendina, i nomi lunghi occupavano mezzo schermo (Mirko 29/12, r361)
+  function dayBar(P) {
+    const k = dayIdx(P), D = (P && P.days) || [], nm = (d, j) => esc(d.n || 'Giornata ' + (j + 1));
+    const h = k < 0 ? '' : D.length > 2 ? `<label class="pvSel">Giornata di oggi<select data-pvdsel aria-label="Giornata di oggi">${D.map((d, j) => `<option value="${j}"${j === k ? ' selected' : ''}>${nm(d, j)}</option>`).join('')}</select></label>`
+      : `<div class="pvD" role="group" aria-label="Giornata">${D.map((d, j) => `<button type="button" data-pvd="${j}" class="${j === k ? 'on' : ''}">${nm(d, j)}</button>`).join('')}</div>`;
+    return h + (coachNotes(P).length ? coachBtn('data-pvco') : '');
+  }
+  /* «Il coach consiglia»: nota generale del piano, nota della giornata scelta e note dei suoi pasti in una finestrella (Mirko 29/12, r361) */
+  const coachBtn = a => `<button type="button" class="pvCo" ${a} data-noelcolor><span aria-hidden="true">💬</span>Il coach consiglia</button>`;
+  const plain = t => { const x = document.createElement('textarea'); x.innerHTML = String(t || '').replace(/</g, '&lt;'); return x.value.trim(); }; // note importate con &#039;
+  function coachNotes(P) {
+    if (!P) return []; const k = dayIdx(P), D = P.days || [], d = k >= 0 ? D[k] : D.length === 1 ? D[0] : null, out = [], seen = new Set();
+    const add = (t, n, meal) => { n = plain(n); if (n && !seen.has(n)) { seen.add(n); out.push({ t, n, meal }); } };
+    add('Per tutto il piano', P.note); if (d) add(D.length > 1 ? d.n || 'Giornata' : 'Per la giornata', d.note);
+    const E = window.NUTRI && NUTRI.meals ? NUTRI.meals() || [] : []; E.forEach((m, i) => add(m.n || 'Pasto', cliNote(m, i), 1));
+    return out;
+  }
+  function coachWin() {
+    const S = JSON.parse(JSON.stringify(coachNotes(window.__planRaw && window.__planRaw()) || [])); if (!S.length || !window.MEALTRACK) return;
+    MEALTRACK.win('Il coach consiglia', S.map(x => x.meal ? `<details class="pvCd"${S.length === 1 ? ' open' : ''}><summary data-noic>${esc(x.t)}</summary><p>${esc(x.n)}</p></details>` : `<div class="d"><b>${esc(x.t)}</b><p style="margin-top:4px">${esc(x.n)}</p></div>`).join(''));
+  }
+  document.addEventListener('change', e => { const s = e.target; if (!s.dataset || (s.dataset.pvdsel == null && s.dataset.pvosel == null)) return; const v = getSel();
+    if (s.dataset.pvdsel != null) { v.d = +s.value; v.dDate = today(); } else (v.o = v.o || {})[s.dataset.pvosel] = +s.value;
+    putSel(v); if (window.__planView) window.__planView(); if (s.dataset.pvosel != null) dispatchEvent(new CustomEvent('dc-plsel', { detail: { key: s.dataset.pvosel + ':' + s.value } })); });
+  document.addEventListener('click', e => { if (e.target.closest('[data-pvco]')) coachWin(); });
   const pvOpen = new Set();
   document.addEventListener('keydown', e => { const x = e.target.closest && e.target.closest('[data-pvgi]'); if (x && e.key === 'Enter') { e.preventDefault(); const b = document.querySelector(`[data-pvgs="${x.dataset.pvgi}"]`); if (b) b.click(); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && pvOpen.size) { pvOpen.clear(); if (window.__planView) window.__planView(); } });
@@ -1665,23 +1691,45 @@ ${setPos === 'bottom' ? setHtml() : ''}
   document.addEventListener('input', e => { const x = e.target.closest && e.target.closest('[data-pvgi]'); if (x) pvPaint(x); });
   function pvDelta(i) {
     const ms = (window.NUTRI && NUTRI.meals && NUTRI.meals()) || [], D = { kcal: 0, p: 0, c: 0, f: 0 };
-    for (let j = 0; j <= i && j < ms.length; j++) { const t = cliTot(ms[j], j);
-      D.kcal += t.kcal - (+ms[j].kcal || 0); D.p += t.p - (+ms[j].p || 0); D.c += t.c - (+ms[j].c || 0); D.f += t.f - (+ms[j].f || 0); }
+    for (let j = 0; j <= i && j < ms.length; j++) { const x = exOf(ms[j]), t = x && x.part ? x.part : x && exRep(j, x) ? { kcal: 0, p: 0, c: 0, f: 0 } : cliTot(ms[j], j);
+      ['kcal', 'p', 'c', 'f'].forEach(q => D[q] += (+t[q] || 0) + (x ? +x[q] || 0 : 0) - (+ms[j][q] || 0)); }
     return D;
+  }
+  /* r361 (Mirko 29/12): anche gli alimenti aggiunti a un pasto contano, e si può chiedere di riadattare i pasti successivi.
+     Pasto non ancora segnato: è il cliente a dire se l'aggiunta è in più o al posto del pasto (v.g.m, solo per oggi). */
+  const exOf = m => { try { return window.MEALTRACK && MEALTRACK.extra ? MEALTRACK.extra(m) : null; } catch (e) { return null; } };
+  const dkOf = i => { const P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {}; return (P._day > 0 ? P._day : 0) + ':' + i; };
+  const gDay = v => { if (!v.g || v.g.d !== today()) v.g = { d: today(), k: {} }; v.g.k = v.g.k || {}; v.g.u = v.g.u || {}; return v.g; };
+  const exMode = i => { const g = getSel().g; return g && g.d === today() ? (g.m || {})[dkOf(i)] : null; };
+  const exRep = (i, x) => !x.marked && x.n > 0 && (exMode(i) ? exMode(i) === 'rep' : x.ai);
+  const small = D => Math.abs(D.kcal) < 30 && Math.abs(D.p) < 3 && Math.abs(D.c) < 3 && Math.abs(D.f) < 3;
+  const nextOf = (ms, i) => ms.map((m, j) => j).filter(j => j > i && !(exOf(ms[j]) || {}).marked); // i pasti già segnati non si toccano
+  function pvTxt(D) { const P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {}, sg = (v, u) => (v > 0 ? '+' : '') + R1(v) + u;
+    return [P.show_kcal !== false && sg(D.kcal, ' kcal'), ...(P.show_macros !== false ? [sg(D.p, ' P'), sg(D.c, ' C'), sg(D.f, ' F')] : [])].filter(Boolean).join(' · '); }
+  function askExtra(i) { const P = window.NUTRI && NUTRI.plan && NUTRI.plan(); if (!P || P._ro) return; pvMaybeAsk(dkOf(i)); if (window.__planView) window.__planView(); }
+  function cliAsk(m, i) {
+    const b = (md, t, ok) => `<button type="button" class="${ok ? 'ok' : ''}" data-pvrc="${i}" data-pvm="${md}">${t}</button>`;
+    return (pvAsk && pvAsk.i === i ? `<div class="pvAsk"><b>${pvAsk.back ? 'Rimetto le quantità del piano?' : 'Ricalcolo i pasti successivi?'}</b>${esc(pvAsk.txt)}<div class="pvAskB">${pvAsk.two ? b('add', 'Sì, è in più al pasto', 1) + b('rep', 'Sì, è al posto del pasto', 1) : b('', pvAsk.back ? 'Sì, rimetti' : 'Sì, ricalcola', 1)}<button type="button" data-pvrcx="${i}">No, lascia così</button></div></div>` : '')
+      + (pvDone && pvDone.i === i ? `<small class="pvDone">${esc(pvDone.txt)}</small>` : '');
   }
   function pvMaybeAsk(key) {
     const i = +String(key).split(':')[1], ms = (window.NUTRI && NUTRI.meals && NUTRI.meals()) || [];
     pvDone = null;
     if (!isFinite(i) || i >= ms.length - 1) { pvAsk = null; return; }
-    const D = pvDelta(i);
-    if (Math.abs(D.kcal) < 30 && Math.abs(D.p) < 3 && Math.abs(D.c) < 3 && Math.abs(D.f) < 3) { pvAsk = null; return; }
-    const sg = (v, u) => (v > 0 ? '+' : '') + R1(v) + u;
-    pvAsk = { i, txt: `Finora sei a ${sg(D.kcal, ' kcal')} · ${sg(D.p, ' P')} · ${sg(D.c, ' C')} · ${sg(D.f, ' F')} rispetto al piano. Vuoi che ricalcoli le quantità dei pasti successivi per mantenere kcal e macro della giornata?` };
+    if (!nextOf(ms, i).length) { pvAsk = null; return; }
+    const x = exOf(ms[i]), g = getSel().g || {}, rc = g.d === today() && g.rc;
+    if (x && x.n > 0 && !x.marked && !small(x)) { const tx = pvTxt(x);
+      pvAsk = { i, two: 1, txt: `Hai aggiunto a questo pasto${tx ? ': ' + tx : ' altri alimenti'}. Se vuoi cambio le quantità dei pasti che ti restano, così la giornata resta vicina al piano. Quello che hai aggiunto è in più o al posto del pasto?` }; return; }
+    const D = pvDelta(i), tx = pvTxt(D);
+    if (small(D)) { pvAsk = rc ? { i, back: 1, txt: 'Ora sei di nuovo in linea con il piano, ma i pasti successivi hanno ancora le quantità ricalcolate prima.' } : null; return; }
+    pvAsk = { i, txt: `${tx ? `Finora sei a ${tx} rispetto al piano` : 'Finora la giornata è diversa dal piano'}. Vuoi che ricalcoli le quantità dei pasti successivi per mantenere kcal e macro della giornata?` };
   }
-  function pvRecalc(i) {
-    const ms = (window.NUTRI && NUTRI.meals && NUTRI.meals()) || [], v = getSel(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {};
-    if (!v.g || v.g.d !== today()) v.g = { d: today(), k: {} }; v.g.k = v.g.k || {}; v.g.u = v.g.u || {};
-    const D = pvDelta(i), sub = ms.map((m, j) => j).filter(j => j > i);
+  function pvRecalc(i, md) {
+    const ms = (window.NUTRI && NUTRI.meals && NUTRI.meals()) || [], v = getSel(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {}, back = !!(pvAsk && pvAsk.back);
+    gDay(v); if (md) { (v.g.m = v.g.m || {})[dkOf(i)] = md; putSel(v); }
+    const D = pvDelta(i), sub = nextOf(ms, i); if (back) delete v.g.rc; else v.g.rc = 1; let cut = false;
+    // mai sotto la metà né sopra una volta e mezza il pasto del piano: un extra grosso non deve svuotare la cena
+    const lim = (pl, d) => { const t = pl - d, lo = pl * .5, hi = pl * 1.5; if (t < lo - 1 || t > hi + 1) cut = true; return Math.max(lo, Math.min(hi, t)); };
     const subK = sub.reduce((a, j) => a + (+ms[j].kcal || 0), 0);
     let changed = 0;
     sub.forEach(j => {
@@ -1689,8 +1737,8 @@ ${setPos === 'bottom' ? setHtml() : ''}
       const oi = (m.opts || []).length ? ((v.o || {})[dk] || 0) : 0, base = oi && m.opts[oi - 1] ? m.opts[oi - 1] : m;
       const r = m.fk && m.kcal && Math.abs(m.kcal / m.fk - 1) > .02 ? m.kcal / m.fk : 1;
       const share = subK > 0 ? (+m.kcal || 0) / subK : 1 / sub.length;
-      const tgt = { kcal: Math.max(0, (+m.kcal || 0) - D.kcal * share), p: Math.max(0, (+m.p || 0) - D.p * share),
-        c: Math.max(0, (+m.c || 0) - D.c * share), f: Math.max(0, (+m.f || 0) - D.f * share) };
+      if (back) { const pre = dk + ':' + oi + ':'; Object.keys(v.g.k).forEach(q => { if (q.startsWith(pre)) { delete v.g.k[q]; delete v.g.u[q]; changed++; } }); return; }
+      const tgt = { kcal: lim(+m.kcal || 0, D.kcal * share), p: lim(+m.p || 0, D.p * share), c: lim(+m.c || 0, D.c * share), f: lim(+m.f || 0, D.f * share) };
       const items = foodsOf(base).map((x, q) => { const key = dk + ':' + oi + ':' + q;
         const ai = x.alts && x.alts.length ? ((v.a || {})[key] || 0) : 0, y = ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
         return { x, y, key }; }).filter(z => hasVal(z.y));
@@ -1709,8 +1757,8 @@ ${setPos === 'bottom' ? setHtml() : ''}
         else { v.g.k[z.key] = n; delete v.g.u[z.key]; changed++; } });
     });
     putSel(v); pvAsk = null;
-    const D2 = pvDelta(ms.length - 1);
-    pvDone = { i, txt: changed ? `Pasti successivi ricalcolati per oggi (${changed} quantità cambiate, le vedi nei pasti sotto). Giornata ora: ${D2.kcal > 0 ? '+' : ''}${R(D2.kcal)} kcal · ${D2.p > 0 ? '+' : ''}${R1(D2.p)} P · ${D2.c > 0 ? '+' : ''}${R1(D2.c)} C · ${D2.f > 0 ? '+' : ''}${R1(D2.f)} F rispetto al piano. Il piano del coach non è cambiato.`
+    const D2 = pvTxt(pvDelta(ms.length - 1));
+    pvDone = { i, txt: back ? 'Quantità del piano rimesse nei pasti successivi.' : changed ? `Pasti successivi ricalcolati per oggi (${changed} quantità cambiate, le vedi nei prossimi pasti).${D2 ? ` Giornata ora: ${D2} rispetto al piano.` : ''}${cut ? ' Non scendo sotto la metà di un pasto e non vado oltre una volta e mezza.' : ''} Il piano del coach non è cambiato.`
       : 'Nessuna quantità da cambiare nei pasti successivi: restano come da piano.' };
     if (window.__planView) window.__planView();
     sub.forEach(j => dispatchEvent(new CustomEvent('dc-plsel', { detail: { key: (P._day > 0 ? P._day : 0) + ':' + j + ':0:0' } })));
@@ -1722,12 +1770,12 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const v = getSel(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {}, dk = (P._day > 0 ? P._day : 0) + ':' + i;
     const oi = (m.opts || []).length ? ((v.o || {})[dk] || 0) : 0, base = oi && m.opts[oi - 1] ? m.opts[oi - 1] : m;
     const r = m.fk && m.kcal && Math.abs(m.kcal / m.fk - 1) > .02 ? m.kcal / m.fk : 1, F = foodsOf(base);
-    const tabs = (m.opts || []).length ? `<div class="pvOp">${[m, ...m.opts].map((o, k) => `<button type="button" data-pvo="${dk}:${k}" class="${k === oi ? 'on' : ''}">${k ? esc(o.n || 'Opzione ' + 'ABCDEFGH'[k]) : 'Opzione A'}</button>`).join('')}</div>` : '';
+    const tabs = ((m.opts || []).length > 3 ? `<label class="pvSel">Scegli tra ${m.opts.length + 1} opzioni<select data-pvosel="${dk}" aria-label="Opzione del pasto">${[m, ...m.opts].map((o, k) => `<option value="${k}"${k === oi ? ' selected' : ''}>${k ? esc(o.n || 'Opzione ' + (k < 26 ? String.fromCharCode(65 + k) : k + 1)) : 'Opzione A'}</option>`).join('')}</select></label>` : (m.opts || []).length ? `<div class="pvOp">${[m, ...m.opts].map((o, k) => `<button type="button" data-pvo="${dk}:${k}" class="${k === oi ? 'on' : ''}">${k ? esc(o.n || 'Opzione ' + 'ABCDEFGH'[k]) : 'Opzione A'}</button>`).join('')}</div>` : '') + (nt && F.length && cliNote(m, i) ? coachBtn(`data-mtkn="${i}"`) : '');
     if (!F.length) return tabs + (oi && base.note ? `<div>${esc(base.note)}</div>` : '') + (nt ? '' : track(m, i));
     const rows = F.map((x, j) => { const key = dk + ':' + oi + ':' + j, ai = x.alts && x.alts.length ? ((v.a || {})[key] || 0) : 0, y = ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
       const ico = z => z.img ? `<img src="${esc(z.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ic">${foodIco(z)}</span>`;
       return `<div>${ico(y)}<span><b>${esc(y.name || y.n)}</b>${y.brand ? ' · ' + esc(y.brand) : ''} ${gq(y, r, key)}${(x.alts || []).length ? `<button type="button" class="pvA" data-pva="${key}">⇄ ${x.alts.length + 1} scelte</button>` : ''}</span></div>${gEd(y, r, key)}${pvOpen.has(key) ? `<div class="pvL">${[x, ...x.alts].map((z, k) => `<button type="button" data-pvc="${key}:${k}" class="${k === ai ? 'on' : ''}">${ico(z)}<span><b>${esc(z.name || z.n)}</b>${z.brand ? ' · ' + esc(z.brand) : ''} · ${qty(z, r)}</span></button>`).join('')}<button type="button" class="pvX" data-pvx="${key}" aria-label="Chiudi le scelte">× Chiudi</button></div>` : ''}`; }).join('');
-    return tabs + `<div class="mfL">${rows}${r !== 1 ? '<small>Quantità adattate alla settimana in corso</small>' : ''}${gHint(F, v, dk, oi, r)}${pvAsk && pvAsk.i === i ? `<span class="pvAsk"><b>Ricalcolo i pasti successivi?</b>${esc(pvAsk.txt)}<br><button type="button" class="ok" data-pvrc="${i}">Sì, ricalcola</button><button type="button" data-pvrcx="${i}">No, lascia così</button></span>` : ''}${pvDone && pvDone.i === i ? `<small class="pvDone">${esc(pvDone.txt)}</small>` : ''}</div>` + (nt ? '' : (oi && base.note ? `<div>${esc(base.note)}</div>` : '') + track(m, i));
+    return tabs + `<div class="mfL">${rows}${r !== 1 ? '<small>Quantità adattate alla settimana in corso</small>' : ''}${gHint(F, v, dk, oi, r)}${nt ? '' : cliAsk(m, i)}</div>` + (nt ? '' : (oi && base.note ? `<div>${esc(base.note)}</div>` : '') + track(m, i));
   }
   // scelta registrabile (mealtrack.js): spunta, storico delle scelte, "ho mangiato altro"
   const track = (m, i) => { try { return window.MEALTRACK ? MEALTRACK.html(m, i) : ''; } catch (e) { return ''; } };
@@ -1797,7 +1845,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const b = e.target.closest('[data-pvd],[data-pvo],[data-pva],[data-pvc],[data-pvx]');
     // lista delle scelte aperta: si chiude con «× Chiudi» o toccando fuori dalla lista
     const rc = e.target.closest('[data-pvrc],[data-pvrcx]');
-    if (rc) { if (rc.dataset.pvrc != null) pvRecalc(+rc.dataset.pvrc); else { pvAsk = null; if (window.__planView) window.__planView(); } return; }
+    if (rc) { if (rc.dataset.pvrc != null) pvRecalc(+rc.dataset.pvrc, rc.dataset.pvm); else { pvAsk = null; if (window.__planView) window.__planView(); } return; }
     const g = e.target.closest('[data-pvg],[data-pvgs],[data-pvgr],[data-pvgx],[data-pvg0]');
     if (g) { const ds = g.dataset, key = ds.pvg || ds.pvgs || ds.pvgr || ds.pvgx || ds.pvg0, v = getSel(), done = () => { putSel(v); pvMaybeAsk(key); pvGOpen.delete(key); if (window.__planView) window.__planView(); dispatchEvent(new CustomEvent('dc-plsel', { detail: { key } })); };
       if (ds.pvg != null) { pvGOpen.has(key) ? pvGOpen.delete(key) : pvGOpen.add(key); if (window.__planView) window.__planView(); setTimeout(() => { const x = document.querySelector(`[data-pvgi="${key}"]`); if (x) { pvPaint(x); x.focus(); x.select(); } }, 30); return; }
@@ -1824,7 +1872,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
   /* ---------- collegamenti con il resto dell'app ---------- */
   window.mealEditor = (id, name, draft, tpl, po) => mealEditor(id, name, draft, tpl, po);
   window.suppEditor = (id, name, draft, tpl, po) => suppEditor(id, name, draft, tpl, po);
-  window.PLANS = { mealCard, mealWindow, assignTo, wkDrafts, askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayAt, dayBar, cliMeal, cliNote, cliChoice, cliTot, mealBrief, selRestore, selSeen, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
+  window.PLANS = { mealCard, mealWindow, assignTo, wkDrafts, askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayAt, dayBar, cliMeal, cliAsk, askExtra, exMode, cliNote: (m, i) => plain(cliNote(m, i)), cliChoice, cliTot, mealBrief, selRestore, selSeen, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
   // scheda cliente: tab "Piani e storico" (prima tra quelle aggiunte da coachpro)
   const hook = () => {
     const CP = window.COACHPRO; if (!CP || CP._plHook) return !!(CP && CP._plHook);
