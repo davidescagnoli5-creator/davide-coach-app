@@ -3,7 +3,7 @@
    - Cambiando opzione o variante dopo averlo segnato, la riga di oggi si aggiorna (non se ne crea un'altra).
    - Togliere la spunta toglie solo la riga creata da quella spunta (data.src = 'pv'), mai le altre voci del diario.
    - "½ In parte" come nel Diario (kind 'partial', percentuale e nota), sulle scelte fatte nel Piano.
-   - "Ho mangiato altro": finestra di mealai.js (foto, vocale, testo calcolati dall'AI) più ricerca, scansione e valori a mano. Righe 'food', nota "Fuori piano".
+   - "Aggiungi alimento" (fino a r360 "Ho mangiato altro"; Mirko 29/12, r361): finestra di mealai.js (foto, vocale, testo calcolati dall'AI) più ricerca, scansione e valori a mano. Righe 'food', nota "Fuori piano".
    - Testi lunghi chiusi: indicazioni del coach e scelte passate si aprono in una finestrella (Davide 29/12, difficoltà di Tiziano, r360pa).
    - Sotto ogni pasto: le scelte degli ultimi giorni per quel pasto, prese dal diario.
    Nessuna tabella nuova: usa food_diary e le sue regole di accesso (cliente scrive le sue righe, coach legge). */
@@ -30,7 +30,7 @@
 #mtkDay .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:8px}#mtkDay .g div{font-size:12.5px}#mtkDay .g b{font-size:14px}
 #mtkDay .bar{height:6px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:4px}#mtkDay .bar i{display:block;height:100%;background:var(--blu)}#mtkDay .bar i.over{background:#e67e22}#mtkDay small{color:var(--mut);font-size:13px}
 #mtkDay .prev{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}#mtkDay .prev b{font-size:13px}#mtkDay .prev button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:7px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:38px}#mtkDay .prev input{min-height:38px;border:1.5px solid var(--line);border-radius:99px;padding:5px 10px;background:var(--bg);color:inherit;font:inherit}
-.mtkBox{border:1.5px solid var(--line);border-radius:18px;padding:8px;background:var(--bg)}.mtk .mtkBox>button{display:block;width:100%;min-height:46px;border:0;border-radius:12px;background:var(--ice);color:var(--blu2,var(--blu));font:inherit;font-size:15px;font-weight:800;cursor:pointer}
+.mtkBox{border:1.5px solid var(--line);border-radius:18px;padding:8px;background:var(--bg)}.mtk .mtkBox>button{display:block;width:100%;min-height:46px;border:0;border-radius:12px;background:var(--ice);color:var(--blu2,var(--blu));font:inherit;font-size:15px;font-weight:800;cursor:pointer}.mtk .mtkBox>button small{display:block;font-size:12.5px;font-weight:500;color:var(--mut);margin-top:1px}
 .mtk .mtkQ{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:6px}.mtk .mtkQ .pfvP{display:contents}.mtk .mtkQ button,.mtk .mtkQ .pfvP button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:auto;min-width:0;min-height:58px;padding:4px 2px;border:0;border-radius:12px;background:none;color:inherit;font:inherit;font-size:12.5px;font-weight:700;line-height:1.2;text-align:center;cursor:pointer}.mtk .mtkQ button:hover{background:var(--ice)}.mtk .mtkQ button::before{content:attr(data-e);font-size:20px;line-height:1.15}.mtk .mtkQ .pfvP button{display:block;word-spacing:100vw;overflow:hidden}.mtk .mtkQ .pfvP button::before{content:none}.mtk .mtkQ .pfvP button::first-line{font-size:20px}.mtk .mtkQ .pfvP button{padding-top:0}
 .mtkL{display:flex;flex-wrap:wrap;gap:2px 16px;margin-top:8px}.mtkL button,.dyP button.mtkN{border:0;background:none;color:var(--blu2,var(--blu));font:inherit;font-size:14px;font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:6px 0;min-height:40px;cursor:pointer}
 .mtkW p{white-space:pre-line;line-height:1.55;margin:12px 0 0;overflow-wrap:anywhere}.mtkW .d{border-top:1px solid var(--line);padding:10px 0;font-size:14.5px}.mtkW .d:first-of-type{border-top:0}.mtkW .d b{display:block}.mtkW .d button{border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 12px;font:inherit;font-size:13px;margin:6px 6px 0 0;min-height:38px;cursor:pointer}
@@ -48,7 +48,7 @@
     if (H && !force && uidH === uid) return Promise.resolve(H); if (loading) return loading;
     loading = dc().sb.from('food_diary').select('id,day,meal,kind,name,note,data,created_at,grams,kcal,p,c,f').eq('client_id', uid).gte('day', iso(Date.now() - 20 * 864e5))
       .order('day', { ascending: false }).order('created_at', { ascending: false }).limit(400)
-      .then(r => { loading = null; H = withLoc(r.error ? (uidH === uid && H || []) : (r.data || [])); uidH = uid; restore(); return H; }, () => { loading = null; return H = withLoc(uidH === uid && H || []); });
+      .then(r => { loading = null; H = withLoc(r.error ? (uidH === uid && H || []) : (r.data || [])); uidH = uid; restore(); if (!exSig || exSig.d !== today() || exSig.u !== uid) exSig = exNow(); return H; }, () => { loading = null; return H = withLoc(uidH === uid && H || []); });
     return loading;
   }
   const mine = (m, x) => (x.meal || '') === (m.n || '');
@@ -88,7 +88,7 @@
     const tmp = Object.assign({ id: 'tmp' + Date.now(), created_at: new Date().toISOString() }, row); H = [tmp, ...(H || [])]; rerun();
     const r = await DIARY.put(row);
     const k = H.indexOf(tmp); if (r.error) { if (k >= 0) H.splice(k, 1); rerun(); return toast('Scelta non salvata: ' + r.error.message); }
-    if (k >= 0) H[k] = r.data; if (!part) saved(r.data); rerun(); if (r.local) toast('Segnato nel telefono: arriva al coach appena torna la connessione'); if (window.DIARY && DIARY.refresh) DIARY.refresh();
+    if (k >= 0) H[k] = r.data; if (!part) saved(r.data); rerun(); if (window.PLANS && PLANS.exMode && PLANS.exMode(i) === 'rep') PLANS.askExtra(i); if (r.local) toast('Segnato nel telefono: arriva al coach appena torna la connessione'); if (window.DIARY && DIARY.refresh) DIARY.refresh();
   }
   async function unmark(i) {
     if (roBlock()) return;
@@ -116,14 +116,14 @@
       const x = (H || []).find(z => String(z.id) === String(id)); if (!x) return toast('Voce non trovata: ricarica');
       const r = await dc().sb.from('food_diary').update({ name: txt.slice(0, 300), kcal: R(vals && vals.kcal), p: R(vals && vals.p), c: R(vals && vals.c), f: R(vals && vals.f) }).eq('id', x.id).eq('client_id', dc().me.id).select('id,day,meal,kind,name,note,data,created_at,grams,kcal,p,c,f').single();
       if (r.error) return toast('Non salvato: ' + r.error.message);
-      Object.assign(x, r.data); shut(); rerun(); toast('Modificato: il coach vede la versione nuova'); if (window.DIARY && DIARY.refresh) DIARY.refresh(); return;
+      Object.assign(x, r.data); shut(); rerun(); exCheck(); toast('Modificato: il coach vede la versione nuova'); if (window.DIARY && DIARY.refresh) DIARY.refresh(); return;
     }
     const d = dc(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {};
     const row = { day: today(), meal: String(m.n || 'Pasto').slice(0, 200), kind: 'food', name: txt.slice(0, 300), note: 'Fuori piano', kcal: R(vals && vals.kcal), p: R(vals && vals.p), c: R(vals && vals.c), f: R(vals && vals.f),
       data: { src: 'pv', off: 1, mi: i, di: P._day > 0 ? P._day : 0 }, client_id: d.me.id, pro_id: d.prof.pro_id || null };
     const r = await DIARY.put(row);
     if (r.error) return toast('Non salvato: ' + r.error.message);
-    if (window.SAVE) SAVE.formDone('mtk:' + i); H = [r.data, ...(H || []).filter(x => x.id !== r.data.id)]; shut(); rerun(); toast(r.local ? 'Salvato nel telefono: arriva al coach appena torna la connessione' : 'Salvato nel diario: il coach lo vede'); if (window.DIARY && DIARY.refresh) DIARY.refresh();
+    if (window.SAVE) SAVE.formDone('mtk:' + i); H = [r.data, ...(H || []).filter(x => x.id !== r.data.id)]; shut(); rerun(); exCheck(); toast(r.local ? 'Salvato nel telefono: arriva al coach appena torna la connessione' : 'Salvato nel diario: il coach lo vede'); if (window.DIARY && DIARY.refresh) DIARY.refresh();
   }
 
   /* ---------- togliere un'aggiunta (r149, Mirko): solo righe 'food' di oggi del cliente, mai quelle del piano ---------- */
@@ -133,10 +133,10 @@
     if (!on()) return; const x = (H || []).find(z => String(z.id) === String(id)); if (!x || x.kind !== 'food' || x.day !== today()) return;
     if (delAsk !== String(id)) { delAsk = String(id); clearTimeout(delT); delT = setTimeout(() => { delAsk = null; rerun(); paintDay(); dispatchEvent(new Event('dc-mtk')); }, 4000); rerun(); dispatchEvent(new Event('dc-mtk')); return; }
     delAsk = null; clearTimeout(delT); const before = H; H = H.filter(z => z !== x); rerun(); paintDay(); dispatchEvent(new Event('dc-mtk'));
-    if (isLoc(x)) { DIARY.delLocal(x.day, x.id); return toast('Tolto: ' + x.name); }
+    if (isLoc(x)) { DIARY.delLocal(x.day, x.id); exCheck(); return toast('Tolto: ' + x.name); }
     const r = await dc().sb.from('food_diary').delete().eq('id', x.id).eq('client_id', dc().me.id).eq('kind', 'food');
     if (r.error) { H = before; rerun(); paintDay(); dispatchEvent(new Event('dc-mtk')); return toast('Non tolto: ' + r.error.message); }
-    if (window.MEALAI) MEALAI.drop(x); toast('Tolto: ' + x.name); if (window.DIARY && DIARY.refresh) DIARY.refresh();
+    exCheck(); if (window.MEALAI) MEALAI.drop(x); toast('Tolto: ' + x.name); if (window.DIARY && DIARY.refresh) DIARY.refresh();
   }
 
   /* ---------- "Mangiato oggi" in cima al Piano (r149, Mirko): pasti segnati + aggiunte, contro l'obiettivo del piano ---------- */
@@ -156,7 +156,7 @@
     if (!b) { b = document.createElement('div'); b.id = 'mtkDay'; } if (b.nextElementSibling !== meals) meals.before(b);
     if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; }
   }
-  let pdq = 0; const paintSoon = () => { cancelAnimationFrame(pdq); pdq = requestAnimationFrame(() => { if (!H && on() && document.getElementById('meals')) { if (!asked) { asked = true; load().then(() => { rerun(); paintDay(); }); } return; } if (restore()) rerun(); paintDay(); }); };
+  let pdq = 0; const paintSoon = () => { cancelAnimationFrame(pdq); pdq = requestAnimationFrame(() => { if (!H && on() && document.getElementById('meals')) { if (!asked) { asked = true; load().then(() => { rerun(); paintDay(); }); } return; } if (restore()) rerun(); if (H && exSig && exSig.n !== meals().map(m => m.n).join('|')) exSig = exNow(); paintDay(); }); };
   // il Piano ridisegna #meals spesso (e i pasti chiusi non chiamano html()): il riquadro si rimette al suo posto da solo
   new MutationObserver(() => { const d = document.getElementById('mtkDay'), m = document.getElementById('meals'); if (m && (!d || d.nextElementSibling !== m)) paintSoon(); }).observe(document.body, { childList: true, subtree: true });
   addEventListener('dc-auth', () => setTimeout(paintSoon, 800));
@@ -183,10 +183,20 @@
     const addH = add.length ? `<div class="mtkA"><small>Aggiunti da te oggi</small>${add.map(x => `<div><b>${esc(x.name)}</b>${x.grams ? ` <small>${esc(String(Math.round(x.grams)))} g</small>` : ''}${+x.kcal ? ` <small>· ${Math.round(+x.kcal)} kcal</small>` : ' <small>· senza valori</small>'} <i>${isLoc(x) ? 'da inviare' : 'aggiunto'}</i>${/^tmp/.test(String(x.id)) ? '' : `<button type="button" class="mtkX${delAsk === String(x.id) ? ' ask' : ''}" data-mtkdel="${esc(String(x.id))}" aria-label="Togli ${esc(x.name)}">${delAsk === String(x.id) ? 'Tocca ancora per togliere' : '✕ Togli'}</button>${isAi(x) ? `<button type="button" class="mtkX" style="margin-left:0;color:inherit" data-mtkaied="${esc(String(x.id))}" aria-label="Modifica ${esc(x.name)}">✎ Modifica</button>` : extraBtns(x)}`}${window.MEALAI ? MEALAI.media(x) : ''}</div>`).join('')}${totH}</div>` : '';
     const done = planToday(m)[0], pt = done && done.kind === 'partial' ? `<div class="mtkA"><div><b>${esc(done.name)}</b>${+done.kcal ? ` <small>· ${Math.round(+done.kcal)} kcal</small>` : ''}${done.note ? ` <small>· ${esc(done.note)}</small>` : ''}</div></div>` : '';
     const ask = partOpen === i && !done ? `<div class="mtkPt"><b>Quanto ne hai mangiato?</b><input data-mtkpn placeholder="Cosa hai cambiato (facoltativo)" maxlength="300" aria-label="Cosa hai cambiato"><div>${[25, 50, 75].map(v => `<button type="button" data-mtkpp="${v}">${v}%</button>`).join('')}</div></div>` : '';
-    const nt = window.PLANS && PLANS.cliNote ? PLANS.cliNote(m, i) : m.note, food = window.PLANS && PLANS.cliChoice ? PLANS.cliChoice(m, i).foods.length > 0 : (m.foods || []).length > 0;
-    return `<div class="mtk" data-mtk="${i}">${ask}${pt}${addH}${weekRo() ? '<div class="mtkH" style="margin-bottom:6px">Settimana in sola lettura: per segnare torna a quella in corso.</div>' : ''}
-      <div class="mtkBox"><button type="button" data-mtko="${i}">Ho mangiato altro</button><div class="mtkQ">${window.MEALAI ? MEALAI.btns('data-mtkai') : ''}<button type="button" data-e="🔍" data-mtkd="${i}">Cerca alimento</button><button type="button" data-e="🏷️" data-mtkscan="${i}">Scansiona</button></div></div>
-      <div class="mtkL">${nt && food ? `<button type="button" data-mtkn="${i}">Indicazioni del coach</button>` : ''}${L.length ? `<button type="button" data-mtkh="${i}">Le tue scelte</button>` : ''}<button type="button" data-rc="${i}">Ricette per questo pasto</button></div></div>`;
+    return `<div class="mtk" data-mtk="${i}">${pt}${addH}${weekRo() ? '<div class="mtkH" style="margin-bottom:6px">Settimana in sola lettura: per segnare torna a quella in corso.</div>' : ''}
+      <div class="mtkBox"><button type="button" data-mtko="${i}">+ Aggiungi alimento<small>in più o al posto del pasto</small></button><div class="mtkQ">${window.MEALAI ? MEALAI.btns('data-mtkai') : ''}<button type="button" data-e="🔍" data-mtkd="${i}">Cerca alimento</button><button type="button" data-e="🏷️" data-mtkscan="${i}">Scansiona</button></div></div>${ask}</div>`;
+  }
+  // in fondo al pasto, dopo «Segna come fatto»: scelte passate e ricette
+  const links = (m, i) => `<div class="mtk" data-mtk="${i}" style="margin-top:4px"><div class="mtkL">${(H || []).some(x => mine(m, x)) ? `<button type="button" data-mtkh="${i}">Le tue scelte</button>` : ''}<button type="button" data-rc="${i}">Ricette per questo pasto</button></div></div>`;
+  /* r361: alimenti aggiunti oggi a un pasto, per riadattare i pasti successivi (plans.js) */
+  function extra(m) {
+    if (!H || !on()) return null; const A = H.filter(x => x.day === today() && mine(m, x) && x.kind === 'food'), P = planToday(m)[0], n = A.filter(x => +x.kcal > 0).length;
+    const s = q => A.reduce((a, x) => a + (+x[q] || 0), 0); return { n, kcal: s('kcal'), p: s('p'), c: s('c'), f: s('f'), marked: !!P, ai: A.some(isAi), part: P && P.kind === 'partial' && +P.kcal > 0 ? P : null };
+  }
+  let exSig = null; const exNow = () => { const d = today(); return { d, u: uidH, L: meals().map(m => { const x = extra(m); return x ? [x.kcal, x.p, x.c, x.f].map(Math.round).join() : ''; }), n: meals().map(m => m.n).join('|') }; };
+  function exCheck() { // un'aggiunta nuova, cambiata o tolta: si propone di riadattare i pasti successivi
+    if (!H || !on() || weekRo()) return; const a = exSig, b = exSig = exNow(); if (!a || a.d !== b.d || a.u !== b.u || a.n !== b.n || !window.PLANS || !PLANS.askExtra) return;
+    const i = b.L.findIndex((x, j) => x !== a.L[j]); if (i >= 0) PLANS.askExtra(i);
   }
   // stessi comandi del Diario su un alimento aggiunto: grammi, oppure valori a mano o con l'AI se mancano
   const extraBtns = x => { const b = (a, t) => `<button type="button" class="mtkX" style="margin-left:0;color:inherit" ${a}="${esc(String(x.id))}" aria-label="${t}: ${esc(x.name)}">✎ ${t}</button>`;
@@ -199,7 +209,7 @@
     shut(); const o = document.createElement('div'); o.className = 'dyO mtkW'; o.innerHTML = `<div class="bx" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="hd"><h2>${esc(title)}</h2><button type="button" class="x" data-x aria-label="Chiudi">×</button></div>${body}</div>`;
     o.addEventListener('click', e => { if (e.target.closest('[data-x]') || (e.target === o && !window.OUTCLOSE)) o.remove(); }); document.body.appendChild(o); return o;
   }
-  const noteWin = (title, t) => win('Indicazioni del coach', `<div class="note" style="margin-top:4px">${esc(title)}</div><p>${esc(t)}</p>`);
+  const noteWin = (title, t) => win('Il coach consiglia', `<div class="note" style="margin-top:4px">${esc(title)}</div><p>${esc(t)}</p>`);
   function histWin(m) {
     const D = []; (H || []).filter(x => mine(m, x)).forEach(x => { let d = D.find(z => z.d === x.day); if (!d) D.push(d = { d: x.day, L: [] }); d.L.push(x); });
     win('Le tue scelte', `<div class="note" style="margin-top:4px">${esc(m.n)}, ultimi giorni. Le vede anche il coach.</div>${D.slice(0, 7).map(d => `<div class="d"><b>${esc(dLbl(d.d))}</b>${esc([...new Set(d.L.map(what))].join(' + '))}<div>${d.L.filter(x => x.data && x.data.off && !isLoc(x)).map(x => `<button type="button" data-mtke="${esc(String(x.id))}">✎ ${esc(String(x.name).slice(0, 40))}</button>`).join('')}</div></div>`).join('')}`);
@@ -257,7 +267,7 @@
   document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.mtkpick && /^\d{4}-\d{2}-\d{2}$/.test(e.target.value) && window.DIARY && DIARY.openDay) DIARY.openDay(e.target.value); });
   // cambio di opzione o variante dopo la spunta: aggiorna la riga di oggi
   addEventListener('dc-plsel', e => { const k = String((e.detail || {}).key || '').split(':'); touched.add(k.slice(0, 4).join(':')); const i = +k[1]; if (isFinite(i)) update(i); });
-  addEventListener('dc-diary', () => load(true).then(() => { rerun(); paintSoon(); dispatchEvent(new Event('dc-mtk')); }));
-  addEventListener('dc-auth', () => { H = null; asked = false; touched.clear(); });
-  window.MEALTRACK = { html, planRow, noteWin, extraBtns, isAi, partBtn: (m, i) => H && planToday(m).length ? '' : `<button type="button" class="chip mtkPa" data-mtkpa="${i}" aria-expanded="${partOpen === i}">½ In parte</button>`, partial: m => !!(H && planToday(m).some(x => x.kind === 'partial')), tag, load, mark, unmark, del, rows: () => H || [], today, delAsk: () => delAsk, done: (m, i) => on() && H ? planToday(m).length > 0 : null };
+  addEventListener('dc-diary', () => load(true).then(() => { rerun(); exCheck(); paintSoon(); dispatchEvent(new Event('dc-mtk')); }));
+  addEventListener('dc-auth', () => { H = null; exSig = null; asked = false; touched.clear(); });
+  window.MEALTRACK = { html, links, extra, win, planRow, noteWin, extraBtns, isAi, partBtn: (m, i) => H && planToday(m).length ? '' : `<button type="button" class="chip mtkPa" data-mtkpa="${i}" aria-expanded="${partOpen === i}">½ In parte</button>`, partial: m => !!(H && planToday(m).some(x => x.kind === 'partial')), tag, load, mark, unmark, del, rows: () => H || [], today, delAsk: () => delAsk, done: (m, i) => on() && H ? planToday(m).length > 0 : null };
 })();
