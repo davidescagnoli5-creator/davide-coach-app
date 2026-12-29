@@ -17,6 +17,7 @@ st.textContent = `#hmBox{margin:4px 0 18px}#hmBox h2{font-size:18px;margin:0 0 1
 .hmAvB{position:absolute;right:12px;bottom:12px;z-index:5;border:0;border-radius:99px;padding:9px 14px;font-weight:800;background:color-mix(in srgb,var(--bg) 92%,transparent);color:var(--tx-body,var(--ink));cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 .stbot.hmOpen~.hmAvB{position:static;margin:0 16px 16px;align-self:flex-start}
 .hm-new b{display:block;font-size:16px}.hm-new small{opacity:.9;font-size:13px}.hm-new .i{font-size:28px}`;
+st.textContent += st.textContent.replace(/#(hmBox|stage)\b/g, '[data-snap-id="$1"]'); // r358: stessa forma nella copia mostrata all'apertura (perf.js)
 document.head.appendChild(st);
 const dc = () => window.DC || {};
 const fmt = d => new Date(d).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });

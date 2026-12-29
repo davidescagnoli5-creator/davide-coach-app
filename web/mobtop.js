@@ -95,7 +95,8 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
  #mobMenu .mmSub a{display:flex;align-items:center;gap:10px;color:#eaf2fb;text-decoration:none;font-size:17px;padding:13px 4px}
  #mobMenu .mmSub a.on{font-weight:800;color:#fff}
  #mobMenu .mmSub a svg{width:20px;height:20px;flex:none}
- #mobMenu .mmFoot{position:sticky;bottom:-1px;box-shadow:0 14px 0 var(--bar,var(--blk,#0b0d12));z-index:2;display:flex;gap:8px;padding:14px 0 calc(10px + var(--sab,0px));background:var(--bar,var(--blk,#0b0d12));border-top:1px solid rgba(255,255,255,.18);margin-top:14px}#mobMenu .mmFoot button{flex:1;min-height:48px;border:1.5px solid rgba(255,255,255,.35);border-radius:13px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:15px;font-weight:800;cursor:pointer}#mobMenu .mmFoot button{min-width:0;padding:6px 8px}@media(max-width:440px){#mobMenu .mmFoot button{font-size:13.5px;gap:5px}#mobMenu .mmFoot button svg{width:18px;height:18px}}#mobMenu .mmFoot .mmOut{background:#e53935;border-color:#e53935}
+ #mobMenu .mmFoot{position:sticky;bottom:-1px;box-shadow:0 14px 0 var(--bar,var(--blk,#0b0d12));z-index:2;display:flex;gap:8px;padding:14px 0 calc(10px + var(--sab,0px));background:var(--bar,var(--blk,#0b0d12));border-top:1px solid rgba(255,255,255,.18);margin-top:14px}#mobMenu .mmFoot button{flex:1;min-height:48px;border:1.5px solid rgba(255,255,255,.35);border-radius:13px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:15px;font-weight:800;cursor:pointer}#mobMenu .mmFoot button{min-width:0;padding:6px 8px}@media(max-width:440px){#mobMenu .mmFoot button{font-size:13.5px;gap:5px}#mobMenu .mmFoot button svg{width:18px;height:18px}}#mobMenu .mmFoot{flex-wrap:wrap}#mobMenu .mmFoot button{flex:1 0 auto;min-width:max-content;max-width:100%;box-sizing:border-box;padding:6px 10px;white-space:nowrap} /* r358 (Federica #25): ogni pulsante è largo almeno quanto la sua scritta, se non basta lo spazio va a capo */
+ #mobMenu .mmFoot .mmOut{background:#e53935;border-color:#e53935}
  #mobMenu .mmN{margin-left:auto;background:#fff;color:var(--bar,var(--blk,#0b0d12));font-size:12px;font-weight:800;
   line-height:20px;min-width:20px;padding:0 6px;border-radius:99px;text-align:center}
 
@@ -133,6 +134,9 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
     if (p.big > 0) { if (!b) { b = document.createElement('span'); b.className = 'mtB'; btn.appendChild(b); } const t = p.big > 99 ? '99+' : String(p.big); if (b.textContent !== t) b.textContent = t; } /* r297al: solo se cambia */ else if (b) b.remove();
     if (p.small > 0) { if (!s) { s = document.createElement('span'); s.className = 'mtS'; btn.appendChild(s); } const t = p.small > 99 ? '99+' : String(p.small); if (s.textContent !== t) s.textContent = t; } else if (s) s.remove(); };
   function paint() {
+    if (document.body.classList.contains('dcBoot')) { // r358: accesso ancora in corso, resta la forma dell'ultima visita
+      const s = window.DCSHELL || {}, a = bar.querySelector('.mtAv'); if (!a.textContent && s.ini) a.textContent = s.ini;
+      bar.querySelector('.mtLogo').href = (s.c || []).includes('mobPro') ? '#dashboard' : '#oggi'; return; }
     document.body.classList.toggle('mobClean', mobile() && ['#messaggi','#notifiche'].includes(location.hash));
     const on = !!dc().prof && mobile();
     document.body.classList.toggle('mobPro', on && isPro());

@@ -51,7 +51,7 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
     try { if (window.SAVE) await SAVE.flush(); } catch (e) {} // prima di uscire le bozze arrivano sul server
     try { window.__svKeep = window.SAVE ? Object.keys(localStorage).filter(k => SAVE.unsynced(k)) : []; } catch (e) {}
     try { if (dc && dc.sb) await dc.sb.auth.signOut(); } catch (e) { try { await dc.sb.auth.signOut({ scope: 'local' }); } catch (x) {} }
-    try { Object.keys(localStorage).forEach(k => { if (/^(trDraft:|trOld:|myPlan|coachCode|sb-.*-auth-token|dc-rest-|dc-snap:|dc-train:)/.test(k) && !(window.__svKeep || []).includes(k)) localStorage.removeItem(k); }); } catch (e) {}
+    try { Object.keys(localStorage).forEach(k => { if (/^(trDraft:|trOld:|myPlan|coachCode|sb-.*-auth-token|dc-rest-|dc-snap:|dc-shell|dc-train:)/.test(k) && !(window.__svKeep || []).includes(k)) localStorage.removeItem(k); }); } catch (e) {}
     try { if (window.PRIVACY) await window.PRIVACY.clearLocal(window.__svKeep); } catch (e) {} // GDPR: niente dati di salute lasciati sul dispositivo
     try { sessionStorage.clear(); } catch (e) {}
     location.hash = '#messaggi'; location.reload(); // ricarica pulita: nessuna copia in memoria del vecchio account

@@ -48,6 +48,7 @@ f();addEventListener('orientationchange',function(){setTimeout(f,500)});var rt;a
 --ink:light-dark(#0b0d12,#f4f8ff);--mut:light-dark(#566173,#b8c7dc);--line:light-dark(#d6e3f5,#2b405e);
 --blu:light-dark(#1572e8,#5aa7ff);--blu2:light-dark(#0b4fb0,#a8d0ff);--cry:light-dark(#5fb4ff,#7dbdff);
 --blk:light-dark(#0b0d12,#07111f);--bar:var(--blk);--ok:light-dark(#0f8a5f,#4fd39b);--warn:light-dark(#b45309,#f5b04a)}
+:root{--bar:#0b0d12} /* r358 (Federica #30): in tema scuro la barra era blu notte e la striscia sopra (App.tsx) nera: ora un colore solo, in alto e in basso. I temi personalizzati (theme.js) vincono */
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 /* Stacco tra finestrelle e sfondo: la pagina ha un velo di ghiaccio, le finestrelle restano chiare e hanno un'ombra blu sotto (rilievo).
@@ -90,7 +91,7 @@ h2{font-size:20px;margin:0 0 12px}
 .ring svg{width:100%;height:100%}
 .ring .val{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
 .ring .val b{font-size:clamp(36px,5vw,48px);line-height:1;color:var(--ink)}
-.ring .val span{color:var(--mut);font-size:14px}
+.ring[hidden]{display:none}.ring .val span{color:var(--mut);font-size:clamp(11.5px,3.2vw,14px);line-height:1.15;max-width:86px;margin:2px auto 0} /* r358 (Federica #38): la scritta resta dentro l'anello, su due righe */
 .stage{position:relative;border-radius:18px;overflow:hidden;background:radial-gradient(ellipse 70% 60% at 50% 38%,color-mix(in srgb,var(--blu) 45%,var(--blk)) 0%,color-mix(in srgb,var(--blu) 10%,var(--blk)) 55%,color-mix(in srgb,var(--blk) 60%,black) 100%);color:var(--tx-onacc,#fff);touch-action:pan-y;cursor:grab}
 .cvb{position:relative;height:clamp(380px,52vw,520px)}.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sttop{position:absolute;left:12px;right:12px;top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
@@ -420,11 +421,19 @@ main .view>h1,main .view>.sub,main .view>.demo,main .view>div>h1:first-child{dis
 <nav class="tabs" id="tabs"></nav>
 <div id="toast" role="status" hidden></div>
 
+<style>body.dcBoot .view.on:not([data-snap])>*,body.dcBoot .nsBtn,body.dcBoot .accM{display:none!important}body.dcBoot .view.on:not([data-snap])::before{content:'Apro i tuoi dati…';display:block;padding:24px 4px;color:var(--mut)}</style>
+<script>/* r358 (Federica #23): con il token scaduto (app riaperta dopo più di un'ora) l'accesso passa dalla rete e per 2-3 secondi si vedeva la versione
+   dimostrativa. Chi era già entrato ritrova subito la forma dell'ultima visita (barra in alto, vista semplice) e la copia della sua pagina,
+   finché arriva dc-auth. Solo aspetto: nessun accesso e nessun dato viene dato per buono. */
+(function(){try{var tk=null;for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(/^sb-.*-auth-token$/.test(k)&&!/viewas/.test(k)){tk=JSON.parse(localStorage.getItem(k)||'null');break}}
+var u=tk&&(tk.currentSession||tk).user,s=JSON.parse(localStorage.getItem('dc-shell')||'null');if(window.top!==window||!u||!s||s.uid!==u.id)return;
+var b=document.body,mob=matchMedia('(max-width:900px)').matches;(s.c||[]).forEach(function(c){if(!/^mob/.test(c)||mob)b.classList.add(c)});b.classList.add('dcBoot');window.DCSHELL=s;
+var off=function(){b.classList.remove('dcBoot')};addEventListener('dc-auth',off,{once:true});setTimeout(function(){if(b.classList.contains('dcBoot')){off();dispatchEvent(new Event('dc-shell-off'))}},12000)}catch(e){}})();</script>
 <script>/* r184 snapshot primo frame, prima di tutti i moduli: ricarica mai splash/Carico se esiste ultimo stato */
 (function(){try{var k=(location.hash||'#oggi').slice(1).split('?')[0];var alias={dashboard:'dashboard',oggi:'oggi',questionari:'anamnesi',questionario:'anamnesi',esecuzioni:'allenamento',training:'allenamento',plans:'piani'};k=alias[k]||k;
 var el=document.getElementById('v-'+k);var raw=null;
 for(var i=0;i<localStorage.length;i++){var kk=localStorage.key(i);if(kk&&kk.indexOf('dc-snap:')===0&&kk.slice(-k.length-1)===':'+k){raw=localStorage.getItem(kk);break}}
-var o=JSON.parse(raw||'null');var okH=o&&o.h&&o.h.length>400&&!(k==='idee'&&o.h.indexOf('fbC')<0)&&!(k==='allenamento'&&o.h.indexOf('tr-tabs')<0&&o.h.indexOf('tr-tiles')<0)&&!(k==='clienti'&&o.h.indexOf('caClientHead')<0&&o.h.indexOf('caI')<0);if(okH){if(!el){el=document.createElement('section');el.className='view';el.id='v-'+k;document.querySelector('main').appendChild(el)}var ov=document.createElement('div');ov.className='dcSnap';ov.setAttribute('aria-hidden','true');ov.style.pointerEvents='none';ov.innerHTML=o.h.replace(/<button[^>]*class="[^"]*(?:ptNewBtn|ptInvBtn)[^"]*"[^>]*>[\s\S]*?<\/button>/g,'');el.prepend(ov);el.setAttribute('data-snap','1');el.classList.add('on');document.body.dataset.snapRoute=k;setTimeout(function(){if(ov.isConnected){ov.remove();el.removeAttribute('data-snap');}},20000) /* r210 snapshot resta finche dati veri */;}
+var o=JSON.parse(raw||'null');var okH=o&&o.h&&o.h.length>400&&!(k==='idee'&&o.h.indexOf('fbC')<0)&&!(k==='allenamento'&&o.h.indexOf('tr-tabs')<0&&o.h.indexOf('tr-tiles')<0)&&!(k==='clienti'&&o.h.indexOf('caClientHead')<0&&o.h.indexOf('caI')<0);if(okH){if(!el){el=document.createElement('section');el.className='view';el.id='v-'+k;document.querySelector('main').appendChild(el)}var ov=document.createElement('div');ov.className='dcSnap';ov.setAttribute('aria-hidden','true');ov.style.pointerEvents='none';ov.innerHTML=o.h.replace(/<button[^>]*class="[^"]*(?:ptNewBtn|ptInvBtn)[^"]*"[^>]*>[\s\S]*?<\/button>/g,'');if(k==='oggi')el.append(ov);else el.prepend(ov);el.setAttribute('data-snap','1');el.classList.add('on');document.body.dataset.snapRoute=k;setTimeout(function(){if(ov.isConnected){ov.remove();el.removeAttribute('data-snap');}},20000) /* r210 snapshot resta finche dati veri */;}
 }catch(e){}})();</script>
 <script src="/wav.js?v=20261212r58"></script>
 <script src="/search.js?v=20261212r58"></script>
@@ -434,18 +443,18 @@ var o=JSON.parse(raw||'null');var okH=o&&o.h&&o.h.length>400&&!(k==='idee'&&o.h.
 <script src="/prog.js?v=20261227r340wk"></script>
 <script src="/hypno.js?v=20261212r58"></script>
 <script src="/chartzoom.js?v=20261212r58"></script>
-<script src="/perf.js?v=20261227r351pr"></script>
+<script src="/perf.js?v=20261229r358hm"></script>
 <script src="/plantab.js?v=20261224r299tb"></script>
-<script src="/app.js?v=20261226r334mp"></script>
+<script src="/app.js?v=20261229r358hm"></script>
 <script src="/backnav.js?v=20261218r195mr"></script>
-<script src="/devices.js?v=20261228r356sk"></script>
+<script src="/devices.js?v=20261229r358hm"></script>
 <script src="/wearadmin.js?v=20261216wa"></script>
 <script src="/metricinfo.js?v=20261228r353mg"></script>
 <script>/* Watchdog Dispositivi: se devices.js non si è avviato (asset mancante/errore), mostra comunque schede e ricarica guidata invece di restare su "Controllo i collegamenti…". */
 setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getElementById('dDemo');if(dd)dd.textContent='Collegamenti reali: i dati si aggiornano da soli ogni 15 minuti';var h=document.getElementById('devs');if(h&&!h.innerHTML)h.innerHTML='<p class="note" style="grid-column:1/-1">La sezione Dispositivi non si è caricata. <button class="btn" type="button" onclick="location.reload()">Ricarica</button></p>';}catch(e){}},5000);</script>
 <script src="/supabase.js?v=20261212r58"></script>
 <script src="/savelive.js?v=20261227r347sv"></script>
-<script src="/account.js?v=20261227r347sv"></script>
+<script src="/account.js?v=20261229r358hm"></script>
 <script src="/update.js?v=20261226r334mp"></script>
 <script src="/exvid.js?v=20261224r301ev"></script>
 <script src="/omino.js?v=20261217r168om"></script>
@@ -481,7 +490,7 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/checkin.js?v=20261222r281dv"></script>
 <script src="/compiti.js?v=20261223r289ra"></script>
 <script src="/remind.js?v=20261227r351pr"></script>
-<script src="/navpos.js?v=20261212r58"></script>
+<script src="/navpos.js?v=20261229r358hm"></script>
 <script src="/navedit.js?v=20261223r287fb"></script>
 <script src="/ovscroll.js?v=20261216r122pm"></script>
 <script src="/selectclose.js?v=20261222r283ca"></script>
@@ -499,7 +508,7 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/morning.js?v=20261223r287fb"></script>
 <script src="/push.js?v=20261227r351pr"></script>
 <script src="/archivio.js?v=20261226r335ca"></script>
-<script src="/home.js?v=20261227r338sp"></script>
+<script src="/home.js?v=20261229r358hm"></script>
 <script src="/coachapp.js?v=20261228r354dp"></script>
 <script src="/preview.js?v=20261220r239sc"></script>
 <script src="/invites.js?v=20261218r188rs"></script>
@@ -570,15 +579,15 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/calclient.js?v=20261220r248dv"></script>
 <script src="/profile.js?v=20261213ic"></script>
 <script src="/herophoto.js?v=20261222r281dv"></script>
-<script src="/news.js?v=20261229r357et"></script>
+<script src="/news.js?v=20261229r358hm"></script>
 <script src="/foodprofcore.js?v=20261213fp2"></script>
 <script src="/foodprof.js?v=20261216r125fg"></script>
 <script src="/circscrcore.js?v=20261215cs"></script>
 <script src="/circscr.js?v=20261215cs"></script>
-<script src="/fold.js?v=20261217r146fd"></script>
-<script src="/simple.js?v=20261223r292dm"></script>
+<script src="/fold.js?v=20261229r358hm"></script>
+<script src="/simple.js?v=20261229r358hm"></script>
 <script src="/installa.js?v=20261213in"></script>
-<script src="/mobtop.js?v=20261227r351pr"></script>
+<script src="/mobtop.js?v=20261229r358hm"></script>
 <script src="/sidetop.js?v=20261227r351pr"></script>
 <script src="/accpop.js?v=20261217r167ck"></script>
 <script src="/pweye.js?v=20261217r173gm"></script>
