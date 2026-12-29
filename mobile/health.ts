@@ -17,6 +17,7 @@ export type Day = {
   spo2?: number; resp?: number; bodyTemp?: number; skinTemp?: number; vo2max?: number;
   bpSys?: number; bpDia?: number; glucose?: number;
   // corpo
+  weightAt?: string; weightSrc?: string; // ora vera della pesata e app che l'ha scritta (es. com.icomon.starfit.starfit)
   weight?: number; fat?: number; water?: number; lean?: number; bone?: number; height?: number; bmr?: number;
   // alimentazione e idratazione registrate in altre app
   hydrL?: number; kcalIn?: number; protIn?: number; carbIn?: number; fatIn?: number;
@@ -64,6 +65,13 @@ function last(rows: { t: string; v: number }[]) {
   const o: Record<string, number> = {};
   Object.keys(out).forEach(d => { o[d] = out[d].v; });
   return o;
+}
+// ora e app dell'ultima pesata di ogni giorno
+function lastWeight(rows: any[]) {
+  const best: Record<string, any> = {};
+  rows.forEach(r => { const d = dayOf(r.time); if (!best[d] || new Date(best[d].time) < new Date(r.time)) best[d] = r; });
+  const map = (f: (r: any) => any) => Object.fromEntries(Object.entries(best).map(([d, r]) => [d, f(r)]));
+  return { weightAt: map(r => new Date(r.time).toISOString()), weightSrc: map(r => String(r.metadata?.dataOrigin || '').slice(0, 80)) };
 }
 const INT = new Set(['steps', 'sleepMin', 'inBedMin', 'awakeMin', 'lightMin', 'deepMin', 'remMin', 'sleepEff', 'sleepHrLow', 'sleepHrAvg', 'activeKcal', 'totalKcal', 'floors', 'elevM', 'exMin', 'exKcal', 'rhr', 'hrv', 'hrAvg', 'hrMin', 'hrMax', 'bpSys', 'bpDia', 'bmr', 'kcalIn', 'protIn', 'carbIn', 'fatIn']);
 // Health Connect dà l'acqua corporea in kg: in Meridian "water" è la percentuale (come nei report), i kg vanno in waterKg
@@ -235,7 +243,7 @@ async function androidRead(): Promise<Day[]> {
     bpSys: avg(R.BloodPressure.map((r: any) => ({ day: dayOf(r.time), v: r.systolic?.inMillimetersOfMercury }))),
     bpDia: avg(R.BloodPressure.map((r: any) => ({ day: dayOf(r.time), v: r.diastolic?.inMillimetersOfMercury }))),
     glucose: avg(R.BloodGlucose.map((r: any) => ({ day: dayOf(r.time), v: r.level?.inMilligramsPerDeciliter }))),
-    weight: last(R.Weight.map((r: any) => ({ t: r.time, v: r.weight.inKilograms }))),
+    ...lastWeight(R.Weight), weight: last(R.Weight.map((r: any) => ({ t: r.time, v: r.weight.inKilograms }))),
     fat: last(R.BodyFat.map((r: any) => ({ t: r.time, v: r.percentage }))),
     water: last(R.BodyWaterMass.map((r: any) => ({ t: r.time, v: r.mass.inKilograms }))),
     lean: last(R.LeanBodyMass.map((r: any) => ({ t: r.time, v: r.mass.inKilograms }))),
@@ -336,7 +344,7 @@ async function iosRead(): Promise<Day[]> {
 
 /* ---------- Android: solo misure del corpo degli ultimi giorni (sincronizzazione in background) ---------- */
 const BODY_TYPES = ['Weight', 'BodyFat', 'BodyWaterMass', 'LeanBodyMass', 'BoneMass', 'BasalMetabolicRate', 'Height'] as const;
-export type BodyRead = { days: Day[]; bg: boolean; granted: boolean };
+export type BodyRead = { days: Day[]; bg: boolean; granted: boolean; err?: string };
 export async function readBody(days = 3): Promise<BodyRead> {
   if (Platform.OS !== 'android') return { days: [], bg: false, granted: false };
   const H: any = await hc();
@@ -344,12 +352,14 @@ export async function readBody(days = 3): Promise<BodyRead> {
   await H.initialize();
   const granted: any[] = await H.getGrantedPermissions();
   const ok = new Set(granted.map(g => g.recordType));
-  const s = new Date(Date.now() - days * 864e5).toISOString(), e = new Date().toISOString();
+  // giorni interi: oggi e i days - 1 precedenti (partendo dall'ora attuale il primo giorno risultava a metà)
+  const s = dayStart(days - 1).toISOString(), e = new Date().toISOString();
   const R: Record<string, any[]> = {};
-  const all = await Promise.all(BODY_TYPES.map(t => (ok.has(t) ? hcReadAll(H, t, s, e).catch(() => []) : Promise.resolve([]))));
+  let err = ''; // un peso che non si riesce a leggere va detto, non scambiato per "nessuna pesata"
+  const all = await Promise.all(BODY_TYPES.map(t => (ok.has(t) ? hcReadAll(H, t, s, e).catch((x: any) => { if (t === 'Weight') err = String(x?.message || x || 'lettura non riuscita').slice(0, 120); return []; }) : Promise.resolve([]))));
   BODY_TYPES.forEach((t, i) => { R[t] = all[i]; });
   const out = merge({
-    weight: last(R.Weight.map((r: any) => ({ t: r.time, v: r.weight.inKilograms }))),
+    ...lastWeight(R.Weight), weight: last(R.Weight.map((r: any) => ({ t: r.time, v: r.weight.inKilograms }))),
     fat: last(R.BodyFat.map((r: any) => ({ t: r.time, v: r.percentage }))),
     water: last(R.BodyWaterMass.map((r: any) => ({ t: r.time, v: r.mass.inKilograms }))),
     lean: last(R.LeanBodyMass.map((r: any) => ({ t: r.time, v: r.mass.inKilograms }))),
@@ -357,7 +367,7 @@ export async function readBody(days = 3): Promise<BodyRead> {
     height: last(R.Height.map((r: any) => ({ t: r.time, v: r.height.inMeters * 100 }))),
     bmr: last(R.BasalMetabolicRate.map((r: any) => ({ t: r.time, v: r.basalMetabolicRate?.inKilocaloriesPerDay }))),
   });
-  return { days: waterPct(out), bg: ok.has('BackgroundAccessPermission'), granted: ok.has('Weight') };
+  return { days: waterPct(out), bg: ok.has('BackgroundAccessPermission'), granted: ok.has('Weight'), err };
 }
 
 export const source = Platform.OS === 'ios' ? 'Apple Salute' : 'Health Connect';

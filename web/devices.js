@@ -2,7 +2,8 @@
 const APPURL='https://app-salute-davide.vercel.app';
 const DV=[
  {k:'oura',ic:'OU',n:'Oura Ring',d:'Sonno e fasi, readiness, HRV, FC a riposo e notturna, SpO2, temperatura, passi, allenamenti',api:1,portal:'cloud.ouraring.com'},
- {k:'phone',ic:'SAL',n:'Salute — Health Connect / Apple Salute',d:'L\'app Salute del telefono: Health Connect su Android, Apple Salute su iPhone. Raccoglie Oura, Garmin, Whoop, Withings, Samsung, Xiaomi e Zepp, Renpho, Eufy, Polar, Fitbit, Apple Watch e ogni bilancia che scrive in Salute',nat:1},
+ {k:'phone',ic:'SAL',n:'Salute — Health Connect / Apple Salute',d:'L\'app Salute del telefono: Health Connect su Android, Apple Salute su iPhone. Raccoglie Oura, Garmin, Whoop, Withings, Samsung, Xiaomi e Zepp, Renpho, Eufy, Polar, Fitbit, Apple Watch, la bilancia Starfit e ogni bilancia che scrive in Salute',nat:1},
+ {k:'starfit',ic:'SF',n:'Starfit (bilancia impedenziometrica Runstar)',via:'phone',d:'Peso, massa grassa, acqua, massa magra, ossa, metabolismo basale',and:'In Starfit attiva la sincronizzazione con Health Connect, poi tocca Collega qui: le pesate entrano da sole.',ios:'Starfit scrive in Apple Salute: collega la scheda Salute con il comando gratuito «Meridian Salute».'},
  {k:'fitbit',ic:'FB',n:'Fitbit',d:'Sonno e fasi, HRV, FC a riposo, SpO2, passi, calorie, allenamenti',api:1,portal:'console.cloud.google.com (Google Health API)'},
  {k:'whoop',ic:'WH',n:'Whoop',d:'Recovery, strain, HRV, sonno, SpO2, temperatura',api:1,portal:'developer-dashboard.whoop.com'},
  {k:'withings',ic:'WI',n:'Withings (bilance Body e orologi)',d:'Peso, massa grassa, muscolo, acqua, ossa, viscerale, sonno, attività',api:1,portal:'developer.withings.com/dashboard'},
@@ -15,7 +16,7 @@ const DV=[
  {k:'huawei',ic:'HW',n:'Huawei Watch',via:'phone',d:'Passi, FC, sonno',and:'Huawei Salute scrive in Health Connect solo su alcuni telefoni: se nell\'app Huawei Salute trovi Health Connect tra le app collegate, attivalo e poi tocca Collega qui.',ios:'Huawei Salute scrive in Apple Salute: il collegamento automatico arriva con l\'app Meridian per iPhone.'},
  {k:'coros',ic:'CO',n:'Coros',via:'phone',partner:1,d:'Allenamenti, FC, sonno',and:'Se nell\'app Coros trovi Health Connect tra le app collegate, attivalo e poi tocca Collega qui: gli allenamenti entrano da soli.',ios:'Se l\'app Coros scrive in Apple Salute, il collegamento automatico arriva con l\'app Meridian per iPhone.',part:'Il collegamento diretto con Coros (senza passare dal telefono) richiede l\'approvazione di Coros come partner: richiesta in corso.'},
  {k:'suunto',ic:'SU',n:'Suunto',via:'phone',partner:1,d:'Allenamenti, FC, sonno',and:'Se nell\'app Suunto trovi Health Connect tra i collegamenti, attivalo e poi tocca Collega qui: gli allenamenti entrano da soli.',ios:'Se l\'app Suunto scrive in Apple Salute, il collegamento automatico arriva con l\'app Meridian per iPhone.',part:'Il collegamento diretto con Suunto (senza passare dal telefono) richiede l\'approvazione di Suunto come partner: richiesta in corso.'},
- {k:'csv',ic:'CSV',n:'Qualsiasi bilancia impedenziometrica',d:'Renpho, Xiaomi e Zepp Life, Eufy, Tanita, Omron, Huawei, Garmin Index',note:'Dall\'app della bilancia esporta lo storico in CSV e caricalo qui: peso, grasso, muscolo, acqua e viscerale entrano nei Progressi e nell\'avatar.'}];
+ {k:'csv',ic:'CSV',n:'Qualsiasi bilancia impedenziometrica',d:'Starfit, Renpho, Xiaomi e Zepp Life, Eufy, Tanita, Omron, Huawei, Garmin Index',note:'Dall\'app della bilancia esporta lo storico in CSV e caricalo qui: peso, grasso, muscolo, acqua e viscerale entrano nei Progressi e nell\'avatar.'}];
 let LIVE=false,WS={};
 /* Render immediato e a prova di errore: le schede esistono da subito, anche se app.js/S non sono
    ancora pronti o la rete non risponde. Nessun errore deve lasciare la pagina su "Controllo i collegamenti…". */
@@ -214,7 +215,7 @@ async function loadWear(){const D=window.DC;if(!D||!D.sb||!D.me||wearLoading){tr
   if(metP.status==='fulfilled'&&metP.value.length){const byP={};metP.value.forEach(r=>(byP[r.provider]=byP[r.provider]||[]).push(r));Object.keys(byP).forEach(k=>addDays(normProvider(k)||k,metricsToDays(byP[k])))}
   let lastDailySync=null,hasOura=false;
   if(dailyP.status==='fulfilled'){const byP={};dailyP.value.forEach(r=>{const m=dailyToDay(r);if(!m)return;(byP[m.provider]=byP[m.provider]||[]).push(m.data);if(m.updated_at&&(!lastDailySync||m.updated_at>lastDailySync))lastDailySync=m.updated_at});Object.keys(byP).forEach(k=>addDays(k,byP[k]))}
-  if(hdP.status==='fulfilled'){const byP={};const L=hdP.value.map(r=>[r,dailyToDay(r)]).filter(x=>x[1]);const wo=WEAR.prov.oura;hasOura=!!((byProv.oura||[]).length||(wo&&wo.connection)||(WS.oura&&WS.oura.connected)||L.some(([r,m])=>ouraDay(m.data)||ouraDay(r.data)));L.forEach(([r,m])=>{const pk=m.guess&&!hasOura?'srv':m.provider;if(r.data&&r.data.stepsSrc)m.data.stepsSrc=r.data.stepsSrc;(byP[pk]=byP[pk]||[]).push(m.data);if(r.updated_at&&(!lastDailySync||r.updated_at>lastDailySync))lastDailySync=r.updated_at});Object.keys(byP).forEach(k=>addDays(k,byP[k]))}
+  if(hdP.status==='fulfilled'){const byP={};const L=hdP.value.map(r=>[r,dailyToDay(r)]).filter(x=>x[1]);const wo=WEAR.prov.oura;hasOura=!!((byProv.oura||[]).length||(wo&&wo.connection)||(WS.oura&&WS.oura.connected)||L.some(([r,m])=>ouraDay(m.data)||ouraDay(r.data)));L.forEach(([r,m])=>{const pk=m.guess&&!hasOura?'srv':m.provider;if(r.data)['stepsSrc','weightAt','weightSrc'].forEach(x=>{if(r.data[x])m.data[x]=r.data[x]});(byP[pk]=byP[pk]||[]).push(m.data);if(r.updated_at&&(!lastDailySync||r.updated_at>lastDailySync))lastDailySync=r.updated_at});Object.keys(byP).forEach(k=>addDays(k,byP[k]))}
   try{
    if(ensureS()){const hadPhone=S.hcOn&&(S.wd.phone||[]).length?S.wd.phone:null;Object.keys(byProv).forEach(k=>{S.wd[k]=k==='phone'&&hadPhone?mergeDayLists([byProv[k],hadPhone]):byProv[k]});if(hdP.status==='fulfilled'&&hdP.value.length)S.wd=splitSrv(S.wd,hasOura)}
    /* se lo status non è leggibile, lo stato di collegamento si ricava dai dati reali presenti */
@@ -226,6 +227,8 @@ async function loadWear(){const D=window.DC;if(!D||!D.sb||!D.me||wearLoading){tr
  finally{wearLoading=false;try{applyLive()}catch(e){console.error('[devices]',e)}try{devs()}catch(e){console.error('[devices]',e)}try{renderHealth()}catch(e){}}} /* AY r44: renderHealth esplicito a fine caricamento (applyLive può uscire prima se lo stato app non è pronto) */
 function loadWearSoon(){armWearTimeout();if(wearPolling)return;wearPolling=true;let n=0;const t=()=>{const D=window.DC;if(D&&D.sb&&D.me){wearPolling=false;loadWear();return}if(++n<150)setTimeout(t,400);else{wearPolling=false;if(wearState==='loading'){wearState='error';wearResolved();try{devs()}catch(e){}try{renderHealth()}catch(e){}}}};t()} /* AY r44: un solo ciclo di attesa DC alla volta: i dc-auth multipli al login non moltiplicano più i poll né riavviano il tetto */
 addEventListener('dc-auth',()=>loadWearSoon());
+/* r362 (Starfit): perf.js risponde con l'ultima copia e aggiorna in sottofondo: se in health_days è arrivato qualcosa di nuovo per me, si rilegge subito, non alla prossima apertura */
+let hdRv=null;addEventListener('dc-rest-revalidated',e=>{const d=e.detail||{},me=window.DC&&DC.me&&DC.me.id;if(d.table!=='health_days'||!me||!String(d.url).includes(me)||!/updated_at/.test(d.url))return;clearTimeout(hdRv);const go=()=>{if(wearLoading){hdRv=setTimeout(go,1000);return}loadWear()};hdRv=setTimeout(go,200)});
 addEventListener('hashchange',()=>{if(location.hash==='#dispositivi'||location.hash==='#oggi')loadWearSoon()});
 try{document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!wearLoaded)loadWearSoon()})}catch(e){}
 const fmtSync=t=>t?new Date(t).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'mai';
@@ -302,6 +305,7 @@ function devs(){const host=dEl('devs');if(!host)return;if(!ensureS()){paintStati
   else{act=`<button class="btn ghost" data-up="${d.k}">Aggiorna</button> <button class="btn ghost" data-off="${d.k}">Scollega</button>`;body=S.wd[d.k]?tbl(S.wd[d.k],14,1):'<p class="note">Carico i dati…</p>'}}
  else if(d.nat){const N=window.__NATIVE_APP;if(N){act=S.hcOn?`<button class="btn ghost" data-hcs>Aggiorna</button> <button class="btn ghost" data-off="phone">Scollega</button>`:`<button class="btn" data-hc>Collega</button>`;body=(S.hcOn&&N.hcbg?`<p class="note" id="hcbgNote">${esc(window.HCBG?HCBG.note():'')}</p>`:'')+(S.wd.phone?tbl(S.wd.phone):`<p class="note">Un tocco su Collega e scegli cosa condividere da ${esc(N.source)}. Ogni dispositivo che scrive lì entra da solo.</p>`)}
   else{const w=salWeb();act=w.act;body=w.body+((S.wd.phone||[]).length?tbl(S.wd.phone):'')}}
+ else if(d.k==='starfit'&&window.STARFIT){const c=STARFIT.card({native:!!window.__NATIVE_APP,hcOn:!!S.hcOn,appLink:merAppLink()});act=c.act;body=c.body}
  else if(d.via){const N=window.__NATIVE_APP,ua=navigator.userAgent||'',and=/Android/i.test(ua),ios=/iPhone|iPad|iPod/i.test(ua),APK='https://github.com/davidescagnoli5-creator/davide-coach-app/releases/download/android/DavideCoach.apk';
   const txt=and?d.and:ios?d.ios:(d.and+' '+d.ios);const andOnly=/solo con telefoni Android/.test(d.ios),iosOnly=/solo con iPhone/.test(d.and);
   if(N&&and&&!iosOnly)act=S.hcOn?'<span class="tag">Collegato tramite Salute ✓</span>':`<button class="btn" data-hc type="button">Collega ${esc(wearName(d))}</button>`;
@@ -368,9 +372,9 @@ function toast(m){const t=dEl('toast');if(!t)return;t.textContent=m;t.hidden=fal
 let hdT=null;window.HDSYNC=()=>{clearTimeout(hdT);hdT=setTimeout(async()=>{const D=window.DC;if(!D||!D.me||!D.sb||!D.prof||D.prof.role!=='client')return;
  if(!sOk())return;if(S.wd)S.wd=splitSrv(S.wd,false);const own=new Set();Object.keys(S.wd||{}).forEach(k=>{if(k!=='srv')(S.wd[k]||[]).forEach(d=>own.add(d.day))});[S.csv,S.man].forEach(A=>(A||[]).forEach(d=>own.add(d.day))); /* r356: la sola copia del server non si rimanda, da un altro dispositivo cancellerebbe i passi più nuovi */
  const L=window.HDAYS().slice(-90).filter(x=>own.has(x.day)).map(x=>{const o=Object.assign({},x);delete o._src;delete o.day;return{client_id:D.me.id,day:x.day,data:o,updated_at:new Date().toISOString()}});if(!L.length)return;
- const hdKey='hdSent:'+((window.DC&&DC.me&&DC.me.id)||'anon');let H={};try{H=JSON.parse(localStorage.getItem(hdKey)||'{}')}catch(e){}const k=x=>JSON.stringify(x.data);const todo=L.filter(x=>H[x.day]!==k(x).length+':'+k(x).slice(-40));if(!todo.length)return;
+ const hdKey='hdSent:'+((window.DC&&DC.me&&DC.me.id)||'anon');let H={};try{H=JSON.parse(localStorage.getItem(hdKey)||'{}')}catch(e){}const k=x=>JSON.stringify(x.data),h=s=>{let n=5381;for(let i=0;i<s.length;i++)n=(n*33^s.charCodeAt(i))>>>0;return 'h'+n};/* r362: impronta su tutto il giorno (prima lunghezza e coda: un peso corretto della stessa lunghezza non ripartiva); quelle vecchie restano valide, niente reinvio in massa */const todo=L.filter(x=>{const s=k(x),o=H[x.day];return o!==h(s)&&o!==s.length+':'+s.slice(-40)});if(!todo.length)return;
  for(let i=0;i<todo.length;i+=30){const r=await D.sb.from('health_days').upsert(todo.slice(i,i+30),{onConflict:'client_id,day'});if(r.error){console.warn('health_days',r.error.message);return}}
- todo.forEach(x=>H[x.day]=k(x).length+':'+k(x).slice(-40));try{localStorage.setItem(hdKey,JSON.stringify(H))}catch(e){}},1500)};
+ todo.forEach(x=>H[x.day]=h(k(x)));try{localStorage.setItem(hdKey,JSON.stringify(H))}catch(e){}},1500)};
 addEventListener('dc-auth',()=>window.HDSYNC());
 window.HDAYS=()=>{if(!sOk())return[];const _me=window.DC&&DC.me;if(!_me||(S._uid&&S._uid!==_me.id))return[];const W={};Object.keys(S.wd||{}).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d,k==='srv'?{}:{_src:(W[d.day]&&W[d.day]._src?W[d.day]._src+',':'')+k})}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});(S.man||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});return Object.values(W).sort((a,b)=>a.day<b.day?-1:1)};
 let hSelDay=null;window.hPick=d=>{hSelDay=d;renderHealth()};
@@ -477,7 +481,7 @@ try{initDevices()}catch(e){console.error('[devices]',e);paintStatic(e)}
 /* Pesate in automatico ad app chiusa (app Android build 17): il telefono riceve una chiave sua (rpc hc_key_new)
    e in sottofondo manda a Meridian le misure del corpo lette da Health Connect (rpc hc_push). */
 window.HCBG=(()=>{const SBU='https://cprxonxsgbtfdvszyais.supabase.co',ANON='sb_publishable_0pdp00xo26apVJZH92b2pQ_-T1AlWdQ';
- const can=()=>!!(window.NATIVE&&NATIVE.has('hcbg'));const uid=()=>window.DC&&DC.me&&DC.me.id;const LK='hcbg2:uid';let st=null,busy=0,offP=null;
+ const can=()=>!!(window.NATIVE&&NATIVE.has('hcbg'));const uid=()=>window.DC&&DC.me&&DC.me.id;const LK='hcbg2:uid';let st=null,busy=0,offP=null,redo=0;
  const hm=t=>{try{return new Date(t).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}catch(e){return''}};
  function note(){if(!st)return'Pesate automatiche: controllo…';if(!st.on)return st.err?'Pesate automatiche non attive: '+st.err:'Pesate automatiche non attive.';
   return 'Pesate automatiche attive: ogni pesata che arriva in Health Connect entra in Meridian da sola, anche ad app chiusa (controllo ogni 15 minuti circa).'+(st.at?' Ultimo controllo '+hm(st.at)+'.':'')+(st.err?' Ultimo errore: '+st.err:'')}
@@ -487,7 +491,9 @@ window.HCBG=(()=>{const SBU='https://cprxonxsgbtfdvszyais.supabase.co',ANON='sb_
   if(st&&st.on&&stale())e.insertAdjacentHTML('beforeend',' <b>Il telefono non controlla da più di un\'ora: Android sta fermando Meridian ad app chiusa.</b>');
   if(st&&st.on&&bat())e.insertAdjacentHTML('beforeend','<br><button type="button" class="btn ghost" data-hcbat style="margin-top:6px">Consenti ad app chiusa</button> <span class="note">Apre le impostazioni di Meridian: Batteria → Senza restrizioni.</span>')};
  document.addEventListener('click',ev=>{if(ev.target.closest&&ev.target.closest('[data-hcbat]'))NATIVE.call('hc-bg-battery',{},8000).catch(()=>{})});
- async function refresh(){if(!can())return;try{st=await NATIVE.call('hc-bg-status',{},8000)}catch(e){st={on:false,err:e.message}}paint()}
+ async function refresh(){if(!can())return;try{st=await NATIVE.call('hc-bg-status',{},8000)}catch(e){st={on:false,err:e.message}}paint();if(window.STARFIT)STARFIT.refresh();
+  /* r362: la chiave del telefono non esiste più sul server (scollegato altrove): se ne fa una nuova, una volta per apertura */
+  if(!redo&&st&&/chiave non valida/i.test(st.err||'')&&uid()&&S.hcOn){redo=1;localStorage.removeItem(LK);busy=0;on(false)}}
  async function on(loud){if(!can()||busy)return;const u=uid();if(!u||!window.DC.sb)return;busy=1;try{if(offP)await offP.catch(()=>{});
   if(localStorage.getItem(LK)!==u){const r=await DC.sb.rpc('hc_key_new',{p_device:'android'});if(r.error){st={on:false,err:/hc_key_new|function/.test(r.error.message)?'in arrivo con il prossimo aggiornamento.':r.error.message};paint();return}
    const res=await NATIVE.call('hc-bg-on',{key:r.data,sb:SBU,anon:ANON},60000);if(!res.ok)throw new Error(res.error||'non riuscito');localStorage.setItem(LK,u);

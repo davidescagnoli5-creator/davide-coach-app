@@ -123,7 +123,9 @@
     if (!S.weight.length && !has.length) { host.innerHTML = `<p class="note">Ancora nessuna pesata. ${opt.who === 'cliente' ? 'Appena il cliente si pesa con una bilancia collegata a Salute/Health Connect, o carica il report, i valori compaiono qui.' : 'Pesati con la bilancia collegata a Health Connect, oppure carica il report in Progressi: ogni valore compare qui con la sua statistica.'}</p>`; return; }
     const lastDay = S.weight.length ? S.weight[S.weight.length - 1].day : has[0] && S[has[0][0]].slice(-1)[0].day;
     const missing = M.filter(m => !S[m[0]].length).map(m => m[1] + (m[2] && m[2] !== 'kcal' && m[2] !== 'anni' ? ' (' + m[2] + ')' : ''));
-    let html = `<p class="note" style="margin:0">Ultima pesata ${fmtD(lastDay)}. Tocca un valore per il grafico e lo storico. <span class="bzD">misurato</span> arriva dalla bilancia o dal report, <em style="font-style:normal">calcolato</em> si ricava con una formula esatta, <em style="font-style:normal">stima</em> è un'approssimazione.</p>`;
+    const lw = (days || []).filter(d => d && String(d.day).slice(0, 10) === lastDay && d.weightAt && !/manuale/.test(d._src || '') && !(Array.isArray(d._man) && d._man.includes('weight'))).pop();
+    const lwT = lw && !isNaN(new Date(lw.weightAt)) ? ' alle ' + new Date(lw.weightAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) + (lw.weightSrc && root.STARFIT ? ', arrivata da sola da ' + esc(root.STARFIT.appName(lw.weightSrc)) : '') : '';
+    let html = `<p class="note" style="margin:0">Ultima pesata ${fmtD(lastDay)}${lwT}. Tocca un valore per il grafico e lo storico. <span class="bzD">misurato</span> arriva dalla bilancia o dal report, <em style="font-style:normal">calcolato</em> si ricava con una formula esatta, <em style="font-style:normal">stima</em> è un'approssimazione.</p>`;
     Object.keys(G).forEach(g => {
       const ms = has.filter(m => m[4] === g); if (!ms.length) return;
       html += `<h3 class="bzH">${G[g]}</h3><div class="bzGrid">` + ms.map(m => {

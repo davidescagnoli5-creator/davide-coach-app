@@ -25,7 +25,7 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 23;
+const NATIVE_BUILD = 24;
 const hashOf = (url?: string) => (url && url.includes('#') ? url.slice(url.indexOf('#')) : '');
 const idOf = (r: any) => String(r?.notification?.request?.identifier || '') + '|' + String(r?.notification?.date || '');
 
@@ -51,6 +51,8 @@ function App() {
         const b = await readBody(60).catch(() => null);
         // collegata appena i permessi ci sono, anche se in Health Connect non c'è ancora nessuna pesata
         if (b && (b.days.length || b.granted)) { send({ t: 'days', source, days: b.days, ask, partial: true }); ask = false; }
+        // stessa lettura anche per la sincronizzazione automatica: stato e ultimo peso della scheda sono di adesso
+        Bg.runOnce('fg').catch(() => null);
         // passi, distanza e piani subito: se la lettura completa si ferma, i passi di oggi sono comunque arrivati
         send({ t: 'status', msg: 'Leggo i passi…' });
         const tt = await Promise.race([readTotals(), new Promise<null>(r => setTimeout(() => r(null), 25000))]).catch(() => null);
@@ -126,6 +128,8 @@ function App() {
   // se il tocco arriva mentre la pagina si sta caricando, l'indirizzo aspetta la fine del caricamento invece di perdersi.
   const [first] = useState(() => { try { const r = Notifications.getLastNotificationResponse(); return r && !isAction(r) ? r : null; } catch { return null; } });
   const [startUrl] = useState(() => { const h = hashOf(first ? dataOf(first).url : ''); return h ? APP_URL + '/' + h : APP_URL; });
+  // solo nelle build di prova per l'emulatore (app.config.js): pesate verso il server finto, senza accesso né chiavi vere
+  useEffect(() => { const u = (Constants.expoConfig?.extra as any)?.provaSync; if (u) Bg.enable('prova-starfit-chiave-finta', u, 'prova').catch(() => null); }, []);
   useEffect(() => { if (startUrl !== APP_URL) console.log('[notifica] avvio su ' + startUrl.split('#')[1].split('?')[0]); }, [startUrl]); // letto dalla prova su emulatore: solo il nome della sezione
   const loaded = useRef(false), waiting = useRef('');
   const goUrl = useCallback((url?: string) => {
@@ -219,7 +223,7 @@ function App() {
         source={{ uri: startUrl }}
         onLoadEnd={onLoadEnd}
         onMessage={onMessage}
-        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, safe: true, stt: true, push: true, pushExpo: !!PROJECT_ID, share: true, cal: true, calEdit: true, calColor: true, calSync: true, voice: !!Voicex, scale: !!Sharex, hcbg: Platform.OS === 'android', hcbat: Platform.OS === 'android' })};true;`}
+        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, safe: true, stt: true, push: true, pushExpo: !!PROJECT_ID, share: true, cal: true, calEdit: true, calColor: true, calSync: true, voice: !!Voicex, scale: !!Sharex, hcbg: Platform.OS === 'android', hcbat: Platform.OS === 'android', hchb: Platform.OS === 'android' })};true;`}
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         domStorageEnabled

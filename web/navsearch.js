@@ -41,7 +41,7 @@
     collaboratori: 'team staff organigramma assistenti dipendenti',
     idee: 'segnalazioni bug proposte suggerimenti feedback problemi',
     owner: 'area owner proprietario admin utenti fatturazione incassi professionisti attivazioni listino',
-    dispositivi: 'wearable oura whoop garmin apple watch bilancia withings polar fitbit smartwatch anello collega',
+    dispositivi: 'wearable oura whoop garmin apple watch bilancia withings polar fitbit smartwatch anello collega starfit startfit runstar',
     checkin: 'check in controllo settimanale foto progressi resoconto',
     progressi: 'statistiche grafici peso misure andamento risultati composizione corporea',
     nutrizione: 'dieta pasti alimentazione diario alimentare ricette spesa lista della spesa cibo',
@@ -50,6 +50,7 @@
   };
   // sottosezioni: [chiave, etichetta, sinonimi, testo da cercare nella pagina, ruolo 'p' coach / 'c' cliente / '' tutti]
   const SUB = [
+    ['dispositivi', 'Bilancia Starfit', 'starfit startfit star fit runstar bilancia impedenziometrica pesata peso collega health connect apple salute', '', '', '#dev-starfit'],
     ['vetrina', 'Recensioni', 'recensioni google stelle opinioni valutazioni', 'Recensioni', 'p'],
     ['vetrina', 'Risultati dei clienti', 'prima dopo trasformazioni testimonianze', 'Risultati dei clienti', 'p'],
     ['vetrina', 'Servizi e prezzi', 'listino tariffe costi', 'Servizi e prezzi', 'p'],
@@ -131,10 +132,10 @@
     });
     const has = k => seen.has(k), secLab = k => (out.find(e => e.k === k) || {}).label || k;
     const subSeen = new Set();
-    SUB.forEach(([k, label, syn, find, r]) => {
+    SUB.forEach(([k, label, syn, find, r, sel]) => {
       if (!has(k) || (r === 'p' && !pro) || (r === 'c' && pro)) return;
-      subSeen.add(k + '|' + norm(find));
-      out.push({ k, label, sec: secLab(k), grp: groupOf(k), find, hay: label + ' ' + syn + ' ' + secLab(k), top: 0 });
+      subSeen.add(k + '|' + norm(find || label)); if (sel === '#dev-starfit') subSeen.add(k + '|starfit');
+      out.push({ sel, k, label, sec: secLab(k), grp: groupOf(k), find, hay: label + ' ' + syn + ' ' + secLab(k), top: 0 });
     });
     const D = dyn();
     Object.keys(D).forEach(k => { if (!has(k)) return; (D[k] || []).forEach(t => {
@@ -169,6 +170,12 @@
   }
   function flash(el) { el.classList.add('nsFl'); setTimeout(() => el.classList.remove('nsFl'), 2200); }
   function land(e) {
+    if (e.sel) { // scheda precisa: ci arrivo e ci resto anche se la pagina si ridisegna mentre carica
+      let n = 0, touched = 0, last = null; const stop = () => { touched = 1; }; ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(x => addEventListener(x, stop, { once: true, passive: true }));
+      const t = setInterval(() => { const el = document.querySelector(e.sel); n++; if (touched || n > 24) return clearInterval(t); if (!el || !el.offsetHeight) return;
+        const y = el.getBoundingClientRect().top; if (el !== last || y < 0 || y > innerHeight * 0.45) { el.scrollIntoView({ block: 'start' }); if (y < 90) scrollBy(0, -80); flash(el); last = el; } }, 150);
+      return;
+    }
     if (!e.find) return;
     let n = 0; const t0 = setInterval(() => {
       const el = target(e.k, e.find); n++;

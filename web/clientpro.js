@@ -42,13 +42,14 @@
 .cpxClin .w{grid-column:1/-1}`;
   document.head.appendChild(css);
 
+  const hdQ = (sb, cid) => sb.from('health_days').select('day,data').eq('client_id', cid).order('day', { ascending: false }).limit(240);
   async function load(cid, force) {
     if (cache[cid] && !force && Date.now() - cache[cid].at < 60e3) return cache[cid];
     const { sb } = dc(); if (!sb) return null;
     const since = new Date(Date.now() - 30 * DAY).toISOString();
     const r = await Promise.all([
       sb.from('profiles').select('info,created_at').eq('id', cid).maybeSingle(),
-      sb.from('health_days').select('day,data').eq('client_id', cid).order('day', { ascending: false }).limit(240),
+      hdQ(sb, cid),
       sb.from('weigh_ins').select('day,kg').eq('client_id', cid).order('day', { ascending: false }).limit(2),
       sb.from('workout_logs').select('done_at,feeling').eq('client_id', cid).gte('done_at', since).order('done_at', { ascending: false }).limit(200),
       sb.from('client_goals').select('title,target,due,done_at').eq('client_id', cid).is('done_at', null).order('due', { ascending: true, nullsFirst: false }).limit(3),
@@ -123,6 +124,16 @@
     b.prepend(box);
     try { const o = await load(cid); if (o && box.isConnected) { box.innerHTML = profHtml(o); scaleBox(box, o); } else if (!o) box.remove(); } catch (e) { box.remove(); }
   }
+
+  /* r362 (Davide 29/12, Starfit): perf.js mostra subito l'ultima copia e aggiorna in sottofondo. Quando arriva una pesata nuova la scheda aperta
+     si ridisegna da sola, invece di mostrarla solo alla riapertura. Con la scheda aperta si ricontrolla ogni 3 minuti e quando si torna sulla pagina. */
+  const openCid = () => { const b = document.getElementById('cpxProf'); return b && b.offsetHeight ? b.dataset.cid : ''; };
+  const look = () => { const cid = openCid(), { sb } = dc(); if (cid && sb && document.visibilityState === 'visible') hdQ(sb, cid).then(() => {}, () => {}); };
+  let rt = 0;
+  addEventListener('dc-rest-revalidated', e => { const d = e.detail || {}, cid = openCid(); if (d.table !== 'health_days' || !cid || !String(d.url).includes(cid)) return;
+    clearTimeout(rt); rt = setTimeout(async () => { const o = await load(cid, true).catch(() => null), box = document.getElementById('cpxProf'); if (!o || !box || box.dataset.cid !== cid) return;
+      const old = document.getElementById('cpxScale'); box.innerHTML = profHtml(o); if (old) { const host = old.lastChild, k = (o.info.altezza || o.info.height || o.info.cp_altezza); try { BILANCIA.render(host, (o.H || []).map(r => Object.assign({}, r.data || {}, { day: String(r.day).slice(0, 10) })), { h: k, who: 'cliente' }); } catch (x) {} } else scaleBox(box, o); }, 200); });
+  setInterval(look, 180e3); document.addEventListener('visibilitychange', look);
 
   function clinPanel(b, cid) {
     b.innerHTML = '<p class="note">Carico…</p>';
