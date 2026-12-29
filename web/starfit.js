@@ -40,6 +40,7 @@
     return L.length ? `<p class="note sfFacts">${L.join('<br>')}</p>` : '';
   }
 
+  const BOOT = Date.now();
   let cur, T0 = 0, busy = null, cw = '';
   const D = () => window.DC || {};
   async function read(uid) {
@@ -62,6 +63,7 @@
 
   function card(o) {
     const os = plat(), s = compute(cur, os), N = o.native && os === 'android';
+    if (s.k === 'load' && !D().me && Date.now() - BOOT > 5000) s.t = 'Accedi per vedere lo stato'; // senza account non c'è niente da controllare
     let act = '';
     if (N) act = o.hcOn && s.k !== 'off' ? '<button class="btn ghost" data-hcs type="button">Controlla ora</button>' : '<button class="btn" data-hc type="button">Collega Starfit</button>';
     else if (os === 'android') act = `<a class="btn" href="${o.appLink}">Apri l'app Meridian</a>`;
@@ -71,6 +73,7 @@
     const how = os === 'android' ? AND : os === 'ios' ? IOS : AND + IOS;
     return { act, body: `<div class="sfSt"><p style="margin:6px 0">${badge(s)}</p>${s.x ? `<p class="note sfWhy">${esc(s.x)}</p>` : ''}${facts(s)}</div>${bat}${need}${s.k === 'ok' ? `<details class="sfHow"><summary>Come funziona</summary>${how}</details>` : how}<p class="note">Riserva, se un giorno serve: foto del report in Progressi o file CSV.</p>` };
   }
+  setTimeout(() => { if (!D().me) paint(); }, 5500);
   function paint() { try { if (typeof devs === 'function' && document.getElementById('dev-starfit') && !document.getElementById('dev-starfit').contains(document.activeElement)) devs(); } catch (e) {} }
 
   /* scheda cliente del coach: stato della bilancia di quel cliente */
