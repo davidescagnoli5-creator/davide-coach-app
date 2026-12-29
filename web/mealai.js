@@ -294,5 +294,5 @@
     if (opt.start === 'voce') { const v = q('[data-vo]'); if (v) v.focus(); start(); }
     return o;
   }
-  window.MEALAI = { btns, open, media, report, live, drop };
+  window.MEALAI = { btns, open, media, report, live, drop, shrink, b64 };
 })();

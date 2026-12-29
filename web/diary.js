@@ -201,7 +201,8 @@
 .dyMedBtns{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 8px}
 .dyMedLink{display:flex;gap:6px;margin:2px 0 6px}.dyMedLink input{flex:1;min-width:0}
 .dyMan{border:1.5px solid var(--line);border-radius:14px;padding:10px;margin:8px 0;background:var(--card,#f8fafc)}
-.dyE.pend{border-style:dashed}`;
+.dyE.pend{border-style:dashed}
+.dyO .btn.dyLab{display:block;width:100%;margin:10px 0 6px;min-height:46px}.dyO .dyLb{border:1.5px solid var(--blu);border-radius:14px;padding:12px;margin:10px 0}.dyO .dyLb .btn{width:100%;min-height:48px}.dyO .dyLb .note{margin:8px 0 0}`;
   document.head.appendChild(st);
 
   let dirty = true, hot = null, proDi = null, day = iso(new Date()), rows = [], useDb = false, err = '', who = null, clients = [], proPlan = null, me = null;
@@ -531,9 +532,12 @@
     const frame = (inner) => { o.innerHTML = `<div class="bx"><div class="hd"><h2>${esc(meal || 'Alimenti e ricette')}</h2><button class="x" data-x aria-label="Chiudi">×</button></div>
       ${TABS.length ? `<div class="seg" style="flex-wrap:wrap">${TABS.map(t => `<button type="button" data-t="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>` : ''}<div id="dyIn">${inner}</div></div>`;
       o.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { if (stopScan) stopScan(); tab = b.dataset.t; show(); }); };
+    // foto della tabella nutrizionale: crea l'alimento e, se si sta componendo un pasto, passa subito ai grammi
+    const labBtn = '<button type="button" class="btn ghost dyLab" id="dyLab">📷 Fotografa la tabella nutrizionale</button>';
+    const wireLab = () => { const b = o.querySelector('#dyLab'); if (b) b.onclick = () => { if (stopScan) stopScan(); const code = b.dataset.code || ''; foodForm(o, { kind: 'food', lab: 1, ...(code ? { src: 'ean:' + code } : {}) }, r => r && meal ? grams(meal, Object.assign({}, r, code ? { barcode: code } : {}), o, show) : show()); }; };
     const show = () => {
       if (tab === 'cerca') {
-        frame(`${sbPref()==='side'?'<div class="dySearchSide"><input id="dyQ" placeholder="Cerca alimento" aria-label="Cerca alimento" autocomplete="off"></div>':sbPref()!=='bottom'?'<input id="dyQ" placeholder="Cerca alimento: es. yogurt greco, riso, Barilla…" aria-label="Cerca alimento in alto" autocomplete="off">':''}<div id="dyR"></div><p class="note" id="dyRn"></p>${sbPref()==='bottom'||sbPref()==='both'?'<div class="dySearchBot"><input id="dyQb" placeholder="Cerca alimento: es. yogurt greco, riso, Barilla…" aria-label="Cerca alimento in basso" autocomplete="off"></div>':''}<button type="button" class="btn ghost dyPrefB" id="dyPrefB">Posizione barra</button>`); o.querySelector('#dyPrefB').onclick=()=>sbPopup(true);
+        frame(`${sbPref()==='side'?'<div class="dySearchSide"><input id="dyQ" placeholder="Cerca alimento" aria-label="Cerca alimento" autocomplete="off"></div>':sbPref()!=='bottom'?'<input id="dyQ" placeholder="Cerca alimento: es. yogurt greco, riso, Barilla…" aria-label="Cerca alimento in alto" autocomplete="off">':''}<div id="dyR"></div><p class="note" id="dyRn"></p>${sbPref()==='bottom'||sbPref()==='both'?'<div class="dySearchBot"><input id="dyQb" placeholder="Cerca alimento: es. yogurt greco, riso, Barilla…" aria-label="Cerca alimento in basso" autocomplete="off"></div>':''}${labBtn}<button type="button" class="btn ghost dyPrefB" id="dyPrefB">Posizione barra</button>`); wireLab(); o.querySelector('#dyPrefB').onclick=()=>sbPopup(true);
         const q = o.querySelector('#dyQ')||o.querySelector('#dyQb'); const q2=o.querySelector('#dyQb'); if(q2&&q!==q2){q2.oninput=()=>{if(q.value!==q2.value){q.value=q2.value;q.dispatchEvent(new Event('input'))}};q.addEventListener('input',()=>{if(q2.value!==q.value)q2.value=q.value})} q.focus(); let t = null, seq = 0;
         const list = (L, more) => { const rb = o.querySelector('#dyR'); if (!rb) return; rb.innerHTML = L.map((x, i) => `<button type="button" class="it" data-k="${i}">${pic(x)}<span><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${x.tag ? esc(x.tag) + ' · ' : ''}${R(x.kcal)} kcal · ${R1(x.p)} P · ${R1(x.c)} C · ${R1(x.f)} F per 100 g${x.base ? ' · valori medi' : ''}</small></span></button>`).join(''); const rn = o.querySelector('#dyRn'); if (rn) rn.textContent = more || '';
           rLive(rb);
@@ -548,9 +552,9 @@
           catch (e) { if (my === seq) o.querySelector('#dyRn').textContent = 'Ricerca prodotti non disponibile: controlla la connessione.'; } };
         q.oninput = () => { clearTimeout(t); t = setTimeout(run, 350); }; run();
       } else if (tab === 'my') {
-        frame(`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><button type="button" class="btn" data-new="food">+ Crea alimento</button><button type="button" class="btn ghost" data-new="recipe">+ Crea ricetta</button><button type="button" class="btn ghost" data-imp="1">⤵ Importa da link</button></div>
+        frame(`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><button type="button" class="btn" data-new="food">+ Crea alimento</button><button type="button" class="btn ghost" data-new="recipe">+ Crea ricetta</button><button type="button" class="btn ghost" data-imp="1">⤵ Importa da link</button></div>${labBtn}
           <input id="dyQ2" placeholder="Cerca tra alimenti e ricette creati" autocomplete="off"><div id="dyR2"><p class="note">Carico…</p></div>`);
-        const q = o.querySelector('#dyQ2');
+        wireLab(); const q = o.querySelector('#dyQ2');
         const list = async () => { const L = (await searchAll(q.value)).filter(x => !x.base), hint = isPro() ? 'I tuoi clienti vedono e possono usare tutto quello che crei qui. Qui compaiono anche le ricette create dai tuoi clienti.' : 'Gli alimenti e le ricette del tuo coach compaiono qui da soli. Puoi creare anche le tue ricette.';
           const box = o.querySelector('#dyR2'); if (!box) return;
           box.innerHTML = (L.length ? L.map((x, i) => { const editable = x.mine || (isPro() && x.clientOwned); return `<div style="display:flex;gap:6px;align-items:center"><button type="button" class="it" data-k="${i}">${pic(x)}<span><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${esc(x.tag)} · ${R(x.kcal)} kcal · ${R1(x.p)} P · ${R1(x.c)} C · ${R1(x.f)} F per 100 g${x.serving ? ' · porzione ' + R(x.serving) + ' g' : ''}</small>${x.kind === 'recipe' && !hasMedia(x) ? '<span class="dyNeedPhoto">Aggiungi foto</span>' : ''}</span></button>${editable ? `<button type="button" class="x" data-ed="${i}" aria-label="Modifica" style="margin-top:6px">✎</button>` : ''}</div>`; }).join('') : '<p class="note">Ancora niente. Crea un alimento con i valori dell\'etichetta oppure una ricetta dai suoi ingredienti.</p>')
@@ -564,10 +568,12 @@
         const ib = o.querySelector('[data-imp]'); if (ib) ib.onclick = () => importForm(o, show);
       } else if (tab === 'scan') {
         frame(`<div class="vw"><video id="dyV" playsinline muted></video><i></i></div><p class="note" id="dyS">Inquadra il codice a barre della confezione.</p>
-          <label>Oppure scrivi il codice</label><div style="display:flex;gap:6px"><input id="dyC" inputmode="numeric" placeholder="8001234567890"><button type="button" class="btn" id="dyCg">Cerca</button></div>`);
+          <label>Oppure scrivi il codice</label><div style="display:flex;gap:6px"><input id="dyC" inputmode="numeric" placeholder="8001234567890"><button type="button" class="btn" id="dyCg">Cerca</button></div>${labBtn}`);
+        wireLab();
         const byCode = async code => { o.querySelector('#dyS').textContent = 'Cerco ' + code + '…';
+          const mine = (await loadCF().catch(() => []) || []).find(x => x.src === 'ean:' + code); if (!o.querySelector('#dyS')) return; if (mine) return grams(meal, Object.assign({}, mine, { barcode: code }), o, show); // già creato dalla foto dell'etichetta
           try { const r = await fetch('/api/food?code=' + code).then(r => r.json());
-            if (!r.ok || !r.item || r.item.kcal == null) { o.querySelector('#dyS').textContent = `Prodotto ${code} non trovato o senza valori nutrizionali. Cercalo per nome o inseriscilo a mano.`; return; }
+            if (!r.ok || !r.item || r.item.kcal == null) { o.querySelector('#dyS').textContent = `Prodotto ${code} non trovato o senza valori nutrizionali. Fotografa la tabella sulla confezione, cercalo per nome o inseriscilo a mano.`; const lb = o.querySelector('#dyLab'); if (lb) { lb.dataset.code = code; lb.classList.remove('ghost'); } return; }
             grams(meal, Object.assign(r.item, { barcode: code }), o, show); } catch (e) { o.querySelector('#dyS').textContent = 'Connessione assente: riprova.'; } };
         o.querySelector('#dyCg').onclick = () => { const c = o.querySelector('#dyC').value.replace(/\D/g, ''); if (c.length >= 8) { if (stopScan) stopScan(); byCode(c); } };
         scan(o.querySelector('#dyV'), code => { if (stopScan) stopScan(); if (navigator.vibrate) navigator.vibrate(60); byCode(code); }, m => { const s = o.querySelector('#dyS'); if (s) s.textContent = m; });
@@ -619,7 +625,7 @@
     const tot = () => { const g = x.ingredients.reduce((a, i) => a + (+i.g || 0), 0), s = { kcal: 0, p: 0, c: 0, f: 0 }, m = {};
       x.ingredients.forEach(i => { const k = (+i.g || 0) / 100; ['kcal', 'p', 'c', 'f'].forEach(q => s[q] += (+i[q] || 0) * k); Object.keys(i.micro || {}).forEach(q => m[q] = (m[q] || 0) + i.micro[q] * k); }); return { g, s, m }; };
     const g = id => bx.querySelector(id);
-    const keep = () => { const n = g('#ffN'); if (n) x.name = n.value; const no = g('#ffNo'); if (no) x.note = no.value; const su = g('#ffSrc'); if (su) x.src_url = su.value.trim(); if (rec) { const w = g('#ffW'), s = g('#ffS'); if (w) x.cooked = +w.value || null; if (s) x.portions = +s.value || 1; } };
+    const keep = () => { const n = g('#ffN'); if (n) x.name = n.value; const no = g('#ffNo'); if (no) x.note = no.value; const su = g('#ffSrc'); if (su) x.src_url = su.value.trim(); if (!rec && g('#ffK')) { const nv = id => { const e = g(id); return e && e.value !== '' ? +e.value : null; }; x.brand = g('#ffB').value; [['kcal', '#ffK'], ['p', '#ffP'], ['c', '#ffC'], ['f', '#ffF'], ['serving', '#ffV']].forEach(q => x[q[0]] = nv(q[1])); MICRO.forEach(m => { const n = nv('#ffm_' + m[0]); if (n != null) x.micro[m[0]] = n; else delete x.micro[m[0]]; }); } if (rec) { const w = g('#ffW'), s = g('#ffS'); if (w) x.cooked = +w.value || null; if (s) x.portions = +s.value || 1; } };
     const ingLine = i => `${R(i.kcal * i.g / 100)} kcal · ${R1(i.p * i.g / 100)} P · ${R1(i.c * i.g / 100)} C · ${R1(i.f * i.g / 100)} F`;
     const showT = () => { if (!rec) return; keep(); const T = tot(), W = x.cooked || T.g, k = W ? 100 / W : 0, el = g('#ffT'); if (!el) return;
       el.innerHTML = W ? [['Kcal/100 g', R(T.s.kcal * k)], ['Prot.', R1(T.s.p * k)], ['Carb.', R1(T.s.c * k)], ['Grassi', R1(T.s.f * k)]].map(a => `<div><small>${a[0]}</small><b>${a[1]}</b></div>`).join('') + `<div style="grid-column:1/-1"><small>Totale ingredienti ${R(T.g)} g · una porzione: ${R(W / (x.portions || 1))} g · ${R(T.s.kcal / (x.portions || 1))} kcal</small></div>` : '<div style="grid-column:1/-1"><small>Aggiungi gli ingredienti per vedere kcal e macro.</small></div>'; };
@@ -637,10 +643,25 @@
           keep(); x.ingredients.push({ name: nm, g: v('[data-mg]') || 100, kcal: v('[data-mk]'), p: v('[data-mp]'), c: v('[data-mc]'), f: v('[data-mf]'), micro: {} }); x.pending.splice(k, 1); paintPend(); paintIng(); showT(); toast('Ingrediente aggiunto'); }; }); };
     const paintMedia = () => { const m = g('#ffMed'); if (!m) return; m.innerHTML = mediaPrev(x); rLive(m);
       const pv = m.querySelector('.dyPrev'); if (pv && (x.video || x.img)) { pv.style.cursor = 'pointer'; pv.onclick = () => rPlayer(Object.assign({}, x, { ingredients: x.ingredients })); } };
+    /* foto della tabella nutrizionale (Mirko 28/12): l'AI trascrive, la persona controlla e salva */
+    let lab = null, labBusy = false;
+    const labH = () => `<div class="dyLb"><button type="button" class="btn${x.lab || !x.id ? '' : ' ghost'}" id="ffLab"${labBusy ? ' disabled' : ''}>📷 ${lab && lab.table ? 'Rifai la foto della tabella' : 'Fotografa la tabella nutrizionale'}</button><input type="file" id="ffFL" accept="image/*" hidden>
+      <p class="note" id="ffLabM" role="status">${labBusy ? 'Leggo la tabella…' : lab ? (lab.err ? `<span class="dyErr">${esc(lab.err)}</span>` : `<b>Valori letti: controllali con la confezione prima di salvare.</b>${lab.unit === 'ml' ? ' Sono per 100 ml.' : ''}${lab.warnings.length ? ' ' + esc(lab.warnings.join(' ')) : ''}`) : 'Inquadra solo la tabella, dritta e a fuoco: i valori si compilano da soli.'}</p></div>`;
+    const labWire = () => { g('#ffLab').onclick = () => g('#ffFL').click(); g('#ffFL').onchange = e => { const f = e.target.files[0]; if (f) readLab(f); }; };
+    const readLab = async f => {
+      const d = dc(); keep(); if (!d.me || !d.sb || !window.MEALAI) { lab = { err: 'Entra con il tuo account per leggere l\'etichetta.' }; return paint(); }
+      labBusy = true; lab = null; paint(); let j = null;
+      try { const img = await MEALAI.b64(await MEALAI.shrink(f, 1600)), s = await d.sb.auth.getSession(), tok = (s.data.session && s.data.session.access_token) || '';
+        const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify({ mode: 'label', images: [img] }) }); j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Lettura non riuscita'); }
+      catch (e) { j = { err: (navigator.onLine === false ? 'Connessione assente' : e.message || 'Lettura non riuscita') + '. Riprova, oppure scrivi i valori a mano.' }; }
+      labBusy = false; if (!bx.isConnected || !g('#ffLab')) return; keep(); // quello scritto durante l'attesa resta
+      if (j.err) lab = j; else if (!j.table || !j.per100) lab = { err: j.unread || 'In questa foto non leggo la tabella. Riprova più da vicino e con più luce, oppure scrivi i valori a mano.' };
+      else { lab = { table: 1, unit: j.unit, warnings: j.warnings || [] }; ['kcal', 'p', 'c', 'f'].forEach(k => { if (j.per100[k] != null) x[k] = j.per100[k]; }); if (j.serving) x.serving = j.serving; Object.assign(x.micro, j.micro || {}); if (!String(x.name || '').trim() && j.name) x.name = j.name; if (!String(x.brand || '').trim() && j.brand) x.brand = j.brand; }
+      paint(); const m = g('#ffLabM'); if (m) m.scrollIntoView({ block: 'nearest' }); };
     const paint = () => {
       bx.innerHTML = `<div class="hd"><h2>${x.id ? 'Modifica' : 'Nuovo'} ${rec ? 'ricetta' : 'alimento'}</h2><button class="x" data-x aria-label="Chiudi">×</button></div>
-        <label>Foto e video${rec && !x.id ? ' (obbligatori per le nuove ricette)' : ''}</label><div id="ffMed"></div>
-        <div class="dyMedBtns"><button type="button" class="chip" id="ffUpI">📷 Carica foto</button><button type="button" class="chip" id="ffUpV">🎥 Carica video</button>${x.img ? '<button type="button" class="chip" id="ffRmI">Togli foto</button>' : ''}${x.video ? '<button type="button" class="chip" id="ffRmV">Togli video</button>' : ''}</div>
+        ${rec ? '' : labH()}<label>${rec ? '' : 'Confezione: '}${rec ? 'Foto e video' : 'foto e video'}${rec && !x.id ? ' (obbligatori per le nuove ricette)' : ''}</label><div id="ffMed"></div>
+        <div class="dyMedBtns"><button type="button" class="chip" id="ffUpI">${rec ? '📷 Carica foto' : '📷 Foto della confezione'}</button><button type="button" class="chip" id="ffUpV">🎥 Carica video</button>${x.img ? '<button type="button" class="chip" id="ffRmI">Togli foto</button>' : ''}${x.video ? '<button type="button" class="chip" id="ffRmV">Togli video</button>' : ''}</div>
         <input type="file" id="ffFI" accept="image/*" hidden><input type="file" id="ffFV" accept="video/*" hidden>
         <div class="dyMedLink"><input id="ffVL" placeholder="Oppure incolla il link del video (YouTube, TikTok, reel…)" value="${x.video && !isPath(x.video) ? esc(x.video) : ''}" autocomplete="off"><button type="button" class="chip" id="ffVLOk">Usa link</button></div>
         ${rec && !x.id && !x.img && !x.video ? '<p class="note">Serve almeno una foto reale o un video di preparazione: niente icone generiche.</p>' : ''}
@@ -657,9 +678,9 @@
         <label>${rec ? 'Preparazione e note' : 'Note (facoltative)'}</label><textarea id="ffNo" rows="4" placeholder="${rec ? 'Passaggi della preparazione' : ''}">${esc(x.note || '')}</textarea>
         <label>Link sorgente (facoltativo)</label><input id="ffSrc" value="${esc(x.src_url || '')}" placeholder="Link del reel o della pagina da cui viene la ricetta" autocomplete="off">
         <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button type="button" class="btn ghost" id="ffBk">Indietro</button>${x.id ? '<button type="button" class="btn ghost" id="ffDel">Elimina</button>' : ''}<button type="button" class="btn" id="ffOk" style="flex:1">Salva</button></div>`;
-      paintMedia();
+      paintMedia(); if (!rec) labWire();
       g('#ffUpI').onclick = () => g('#ffFI').click(); g('#ffUpV').onclick = () => g('#ffFV').click();
-      g('#ffFI').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const p = await uploadMedia(f, false); keep(); x.img = p; paint(); toast('Foto caricata'); } catch (err) { toast('Foto non caricata: ' + (err.message || err)); } };
+      g('#ffFI').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const small = !rec && window.MEALAI ? new File([await MEALAI.shrink(f)], 'confezione.jpg', { type: 'image/jpeg' }) : f, p = await uploadMedia(small, false); keep(); x.img = p; paint(); toast('Foto caricata'); } catch (err) { toast('Foto non caricata: ' + (err.message || err)); } };
       g('#ffFV').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const p = await uploadMedia(f, true); keep(); x.video = p; paint(); toast('Video caricato'); } catch (err) { toast('Video non caricato: ' + (err.message || err)); } };
       if (g('#ffRmI')) g('#ffRmI').onclick = () => { keep(); x.img = ''; paint(); };
       if (g('#ffRmV')) g('#ffRmV').onclick = () => { keep(); x.video = ''; paint(); };
@@ -694,7 +715,7 @@
               renderRes(L.slice(0, 15), false); } catch (e) { if (my === seq) renderRes(L.slice(0, 15), false); } } }, 250); };
         q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (curL.length) addIng(curL[0]); } };
       }
-      g('#ffBk').onclick = back;
+      g('#ffBk').onclick = () => back();
       if (g('#ffDel')) g('#ffDel').onclick = async () => { if (!await dyConfirm('Eliminare "' + x.name + '"? Non si può annullare.')) return; await delCF(x); toast('Eliminato'); back(); };
       g('#ffOk').onclick = async () => { keep(); if (!x.name.trim()) { toast('Dai un nome alla ' + (rec ? 'ricetta' : 'voce')); return g('#ffN').focus(); } if (x.name.trim().length > 120) { toast('Nome troppo lungo: massimo 120 caratteri'); return g('#ffN').focus(); } const v = id => { const e = g(id); return e && e.value !== '' ? +e.value : null; };
         if (rec) { if (x.pending.length) { toast('Completa gli ingredienti importati (collegali a un alimento o toglili) prima di salvare'); const p = g('#ffPend'); if (p) p.scrollIntoView({ block: 'center' }); return; }
@@ -706,7 +727,7 @@
         else { if (v('#ffK') == null) return g('#ffK').focus(); Object.assign(x, { brand: g('#ffB').value.trim(), kcal: v('#ffK'), p: v('#ffP') || 0, c: v('#ffC') || 0, f: v('#ffF') || 0, serving: v('#ffV') });
           x.micro = {}; MICRO.forEach(m => { const n = v('#ffm_' + m[0]); if (n != null) x.micro[m[0]] = n; }); }
         const saved = await saveCF(Object.assign({}, x, { ingredients: rec ? { items: x.ingredients, cooked: x.cooked || null, portions: x.portions || 1 } : null }));
-        if (saved) { toast(rec && x.id && !x.img && !x.video ? 'Salvato. Quando puoi aggiungi una foto: la ricetta resta segnalata in lista.' : 'Salvato'); back(); } };
+        if (saved) { toast(rec && x.id && !x.img && !x.video ? 'Salvato. Quando puoi aggiungi una foto: la ricetta resta segnalata in lista.' : 'Salvato'); back(rec ? null : saved); } };
     };
     paint();
   }
