@@ -494,7 +494,11 @@
     /* r200: la riga in alto (pagetop) può contenere le schede vere della pagina (es. .tr-tabs di Allenamento):
        toglierla faceva restare per sempre la copia salvata sopra la pagina vera. Si toglie solo se è vuota di contenuto. */
     c.querySelectorAll('.ptLine').forEach(function(x){if(!x.querySelector('.tr-tabs,[role="tablist"],.caSeg,select,input,.pcBar'))x.remove();});return c;}
-  function hasTrue(el){var c=trueEl(el);if(!c||bad(c))return false;
+  /* r358: forma dell'ultima visita (classi del corpo e iniziali), usata da index.html alla riapertura */
+  function shell(){try{var D=window.DC,b=document.body;if(!uid||!D||!D.prof||window.top!==window||b.classList.contains('dcBoot')||(D.prof.role==='client'&&!b.classList.contains('oggiVero')))return; /* il cliente prende la sua forma quando simple.js è partito */
+    var a=document.querySelector('#mobTop .mtAv'),v=JSON.stringify({uid:uid,c:['mobPro','mobCli','oggiVero','vsOn','vsOrd'].filter(function(c){return b.classList.contains(c)}),ini:a&&a.dataset.ini||''});
+    if(localStorage.getItem('dc-shell')!==v)localStorage.setItem('dc-shell',v);}catch(e){}}
+  function hasTrue(el){if(document.body.classList.contains('dcBoot'))return false; /* r358: prima dell'accesso in pagina c'è solo la versione dimostrativa */var c=trueEl(el);if(!c||bad(c))return false;
     if(c.querySelector('.fbL .fbC,.fbL .fbC2,.xl .xi,.tr-tabs,.tr-list,.caL .caI,.ntList .ntRow,table tr td'))return true;
     return rich(c);}
   function restore(k){k=norm(k);
@@ -502,7 +506,7 @@
     var h=rawSnap(k);if(!h)return false;
     if(!el){el=document.createElement('section');el.className='view on';el.id='v-'+k;document.querySelector('main').appendChild(el);}
     if(el.querySelector('.dcSnap')){deId(el.querySelector('.dcSnap'));el.querySelector('.dcSnap').style.pointerEvents='none';el.setAttribute('data-snap','1');el.classList.add('on');return true;}
-    var ov=document.createElement('div');ov.className='dcSnap';ov.setAttribute('aria-hidden','true');ov.style.pointerEvents='none';ov.innerHTML=h;deId(ov);ov.querySelectorAll('.ptLine,.fbBar,.fbMo,.fbK,.fbSd,.fbSo,.layBtn').forEach(function(x){x.remove();}); /* r201 snapshot vecchi: controlli clonati morti/duplicati rimossi, overlay non blocca le schede vive */el.prepend(ov);
+    var ov=document.createElement('div');ov.className='dcSnap';ov.setAttribute('aria-hidden','true');ov.style.pointerEvents='none';ov.innerHTML=h;deId(ov);ov.querySelectorAll('.ptLine,.fbBar,.fbMo,.fbK,.fbSd,.fbSo,.layBtn').forEach(function(x){x.remove();}); /* r201 snapshot vecchi: controlli clonati morti/duplicati rimossi, overlay non blocca le schede vive */if(k==='oggi')el.append(ov);else el.prepend(ov); /* r358: in Oggi la copia sta dopo la pagina vera (nascosta): i moduli che cercano .hero o p.sub trovano quelli veri, non quelli della copia */
     el.setAttribute('data-snap','1');el.classList.add('on');return true;
   }
   function enter(k){k=norm(k);
@@ -525,7 +529,7 @@
   addEventListener('hashchange',function(){save(lastHash);lastHash=(location.hash||'#oggi').slice(1);enter(lastHash);});
   document.addEventListener('pointerdown',function(){document.querySelectorAll('.dcSnap').forEach(function(x){var v=x.closest('.view');if(v&&hasTrue(v)){x.remove();v.removeAttribute('data-snap');}});},true); /* r210 tap non cancella elenco prima dati veri */
   document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)save(lastHash);},true);
-  setInterval(function(){if(!document.hidden)save((location.hash||'#oggi').slice(1));},1500);
+  setInterval(function(){if(!document.hidden)shell();if(!document.hidden)save((location.hash||'#oggi').slice(1));},1500);
   document.addEventListener('visibilitychange',function(){if(document.hidden)save(lastHash);});addEventListener('pagehide',function(){save((location.hash||'#oggi').slice(1));});addEventListener('beforeunload',function(){save((location.hash||'#oggi').slice(1));});
   if(window.PERF)PERF.reportContent=function(){var by={};(PERF.content||[]).forEach(function(x){(by[x.route]=by[x.route]||[]).push(x.ms);});
     return Object.keys(by).map(function(r){var v=by[r].slice().sort(function(a,b){return a-b;});return{sezione:r,campioni:v.length,medianaMs:v[Math.floor(v.length/2)],maxMs:v[v.length-1]};});};

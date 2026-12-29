@@ -60,8 +60,8 @@ route(); // routing immediato: la pagina diretta (#dispositivi) si apre anche se
 const C=2*Math.PI*84;
 function ring(rec,lab){$('ring').innerHTML=`<svg viewBox="0 0 200 200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--cry)"/><stop offset=".55" style="stop-color:var(--blu)"/><stop offset="1" style="stop-color:var(--blu2)"/></linearGradient></defs>
 <circle cx="100" cy="100" r="84" fill="none" stroke="var(--bg)" stroke-width="16"/>
-<circle cx="100" cy="100" r="84" fill="none" stroke="url(#g)" stroke-width="16" stroke-linecap="round" stroke-dasharray="${C*rec/100} ${C}" transform="rotate(-90 100 100)"/>
-<circle cx="100" cy="100" r="66" fill="none" stroke="var(--line)" stroke-width="1"/></svg><div class="val"><b>${rec}</b><span>${lab||'recupero su 100'}</span></div>`}
+<circle cx="100" cy="100" r="84" fill="none" stroke="url(#g)" stroke-width="16" stroke-linecap="round" stroke-dasharray="${C*(rec||0)/100} ${C}"${rec==null?' opacity="0"':''} transform="rotate(-90 100 100)"/>
+<circle cx="100" cy="100" r="66" fill="none" stroke="var(--line)" stroke-width="1"/></svg><div class="val"><b>${rec==null?'–':rec}</b><span>${lab||'recupero su 100'}</span></div>`}
 ring(78);
 /* D7: dati dimostrativi solo pre-login (versione dimostrativa dichiarata); con account attivo le sezioni reali sostituiscono questi contenuti */
 const DEMO=()=>!(window.DC&&DC.me);
