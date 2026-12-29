@@ -17,18 +17,26 @@
 .qrB[data-busy] button,.qrB[data-busy] input{opacity:.55;pointer-events:none}.qrM{margin:0;font-size:14px;font-weight:600}.qrM.bad{color:#b3261e}
 .qrB.qrIn{position:static;transform:none;width:auto;margin:0;border-width:1.5px 0 0;border-radius:0;box-shadow:none;padding:8px 12px 4px;flex:none}
 body:has(.pmC,.mpuO) .qrB{display:none}
+.qrB.qrNote{position:static;transform:none;width:auto;box-shadow:none;border-width:1.5px;border-radius:14px;margin:10px 0;padding:10px 12px}.qrB.qrNote .qrF{display:none}
+body.qrFix{--qrs:calc(var(--qrb,84px) + var(--qrh,240px) + 10px)}body.qrFix main{padding-bottom:var(--qrs)!important}
+body.qrFix .tr-ov{padding-bottom:var(--qrs)}body.qrFix .tr-ov>.tr-bx{max-height:100%}
 body:has(.qrB) :is(#asFab,#fcBtn,.ghBar){visibility:hidden!important}`;
-  let bar = null, chatBar = false, mo = null, key = '', keyT = '';
-  const close = () => { if (mo) { mo.disconnect(); mo = null; } if (bar) { bar.remove(); bar = null; } };
+  let bar = null, chatBar = false, kind = '', mo = null, key = '', keyT = '';
+  const close = () => { document.body.classList.remove('qrFix'); if (mo) { mo.disconnect(); mo = null; } if (bar) { bar.remove(); bar = null; } };
   // sopra la riga di scrittura della chat, oppure sopra la barra in basso
   function place() {
     if (!bar) return; let b = 12;
+    // nota di un esercizio (lo screenshot di Mirko): la finestra ha già il suo campo per scrivere, qui entrano emoji e frasi, sotto le note
+    const th = kind === 'en' && [...document.querySelectorAll('#trTh')].pop();
+    if (th) { if (th.nextElementSibling !== bar) { th.after(bar); bar.classList.remove('qrIn'); bar.classList.add('qrNote'); document.body.classList.remove('qrFix'); }
+      const m = [...th.querySelectorAll('.tr-msg.ot')].pop(); if (m && !bar.__seen) { bar.__seen = 1; m.scrollIntoView({ block: m.offsetHeight > innerHeight * .4 ? 'start' : 'center' }); } return; }
+    if (bar.classList.contains('qrNote')) return close(); // finestra delle note chiusa
     // in chat la barra sta sopra la riga di scrittura e accorcia l'elenco: il messaggio a cui si risponde resta tutto visibile (Mirko 28/12)
     if (chatBar) { const inp = ['chS', 'gS'].map(i => document.getElementById(i)).find(x => x && x.offsetParent);
-      if (inp) { if (inp.previousElementSibling !== bar) { const ms = document.getElementById(inp.id === 'chS' ? 'chMs' : 'gMs'), end = ms && ms.scrollHeight - ms.scrollTop - ms.clientHeight < 90; inp.before(bar); bar.classList.add('qrIn'); if (end) ms.scrollTop = 1e9; } return; }
+      if (inp) { if (inp.previousElementSibling !== bar) { const ms = document.getElementById(inp.id === 'chS' ? 'chMs' : 'gMs'), end = ms && ms.scrollHeight - ms.scrollTop - ms.clientHeight < 90; inp.before(bar); bar.classList.add('qrIn'); document.body.classList.remove('qrFix'); if (end) ms.scrollTop = 1e9; } return; }
       if (bar.classList.contains('qrIn') || !bar.isConnected) { bar.classList.remove('qrIn'); document.body.appendChild(bar); } }
     ['.ch-in', '#tabs'].forEach(s => { const el = document.querySelector(s); if (!el) return; const r = el.getBoundingClientRect(); if (r.width > innerWidth * .4 && r.height && r.top > innerHeight * .5 && r.top < innerHeight) b = Math.max(b, innerHeight - r.top + 8); });
-    bar.style.setProperty('--qrb', b + 'px');
+    document.body.classList.add('qrFix'); [['--qrb', b], ['--qrh', bar.offsetHeight]].forEach(v => { const n = v[1] + 'px'; if (document.body.style.getPropertyValue(v[0]) !== n) document.body.style.setProperty(v[0], n); }); // pagina e finestre finiscono sopra la barra
   }
   const ERR = { scaduto: 'Sono passati più di 7 giorni: scrivi dalla chat.', scollegato: 'Non siete più collegati in Meridian.', eliminato: 'Questo elemento non c\'è più.', troppe: 'Hai già risposto molte volte da questa notifica: continua dalla chat.' };
   async function send(q, text) {
@@ -42,7 +50,7 @@ body:has(.qrB) :is(#asFab,#fcBtn,.ghBar){visibility:hidden!important}`;
     m.className = 'qrM bad'; m.hidden = false; m.textContent = d && d.err ? ERR[d.err] || 'Non inviato, riprova.' : 'Non inviato: controlla la connessione e riprova.';
   }
   function show(o) {
-    close(); const q = o.q, chat = chatBar = q.k === 'msg';
+    close(); const q = o.q, chat = chatBar = q.k === 'msg'; kind = q.k;
     if (!document.getElementById('qrCss')) { const s = document.createElement('style'); s.id = 'qrCss'; s.textContent = css; document.head.appendChild(s); }
     bar = document.createElement('div'); bar.className = 'qrB'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Risposta rapida'); bar.dataset.noelcolor = ''; bar.dataset.nosearch = ''; bar.dataset.nocn = '';
     bar.innerHTML = `<div class="qrH"><span><b>${esc(o.title || 'Rispondi')}</b>${esc(o.body || '')}</span><button type="button" data-x aria-label="Chiudi">✕</button></div>
@@ -52,7 +60,7 @@ body:has(.qrB) :is(#asFab,#fcBtn,.ghBar){visibility:hidden!important}`;
       <p class="qrM" role="status" hidden></p>`;
     bar.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.x != null) return close(); if (b.dataset.s) send(q, b.dataset.s); };
     const f = bar.querySelector('form'); if (f) f.onsubmit = e => { e.preventDefault(); send(q, f.querySelector('input').value); };
-    document.body.appendChild(bar); place(); if (chat) { mo = new MutationObserver(() => { if (bar && !(bar.classList.contains('qrIn') && bar.isConnected)) place(); }); mo.observe(document.body, { childList: true, subtree: true }); } // la chat si ridisegna: la barra torna al suo posto
+    document.body.appendChild(bar); place(); mo = new MutationObserver(() => { if (bar && (!bar.isConnected || (kind === 'en' && (!bar.__seen || !bar.classList.contains('qrNote'))) || (chat && !bar.classList.contains('qrIn')))) place(); }); mo.observe(document.body, { childList: true, subtree: true }); // la chat si ridisegna o si apre la nota: la barra va al suo posto
     [400, 1200, 2500, 5000].forEach(t => setTimeout(place, t));
   }
   let busy = false;

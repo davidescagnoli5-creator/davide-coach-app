@@ -148,3 +148,4 @@ passi-telefono
 testo-diario
 etichetta
 risposta-leggibile
+gruppo-leggibile

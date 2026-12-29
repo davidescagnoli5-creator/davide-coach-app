@@ -31,5 +31,22 @@ const Q = { tok: 'T2', k: 'msg', emo: ['👍', '❤️', '💪', '😂', '🙏']
       ok(!p._errs, T + 'nessun errore', p._errs);
     } catch (e) { ok(false, T + String(e.message || e).split('\n').slice(0, 3).join(' ')); if (SHOT) await p.screenshot({ path: path.join(SHOT, `risposta-err-${role}-${w}.png`) }); }
     await p.context().close(); }
+  /* il caso dello screenshot: notifica di una risposta su un esercizio */
+  for (const [w, h] of [[411, 800], [360, 640], [1440, 900]]) { const T = `nota esercizio ${w}x${h} `, NOTE = 'Grazie per averlo scritto: se scendi poco perché è davvero troppo pesante, usa più aiuto e lavora solo nel tratto che riesci a controllare bene, senza forzare la discesa. ' + 'La settimana prossima riproviamo con meno aiuto. '.repeat(2) + 'Fine del messaggio.';
+    const N = [{ id: 1, client_id: CL0, pro_id: PRO, exercise_id: 1, sender: CL0, body: 'Scendo poco', created_at: ago(900), read_at: ago(800) }, { id: 2, client_id: CL0, pro_id: PRO, exercise_id: 1, sender: PRO, body: NOTE, created_at: ago(60), read_at: null }];
+    const p = await page(b, { role: 'client', w, h, mobile: w < 700, extra: () => ({ messages: [], exercise_notes: N }) }); p.setDefaultTimeout(9000); const rpc = [];
+    try { await p.route(/rpc\/push_reply/, r => { rpc.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true } }); });
+      await p.goto(o + '/#allenamento'); await p.waitForFunction(() => window.DC && DC.me && DC.prof && window.QUICKREPLY && window.trainThread); await p.waitForTimeout(1500);
+      const E = { ...Q, k: 'en', fra: ['Chiaro, grazie!', 'Provo e ti dico', 'Ti mando un video'] };
+      await p.evaluate(q => { QUICKREPLY.show({ q, title: 'Davide · 1 risposta su un esercizio', body: '' }); }, E); await p.waitForTimeout(300); // la barra arriva prima della finestra, come dal vivo
+      ok(await p.evaluate(() => { const r = document.querySelector('.qrB').getBoundingClientRect(), m = parseFloat(getComputedStyle(document.querySelector('main')).paddingBottom); return r.bottom <= innerHeight && m >= r.height && !!document.querySelector('.qrF').offsetHeight; }), T + 'fuori dalla finestra: barra intera e pagina che scorre fin sopra');
+      await p.evaluate(id => { trainThread(id, 1); }, CL0); await p.waitForSelector('#trTh .tr-msg.ot'); await p.waitForTimeout(700);
+      const g = await p.evaluate(() => { const m = [...document.querySelectorAll('#trTh .tr-msg.ot')].pop(), r = m.getBoundingClientRect(), bx = m.closest('.tr-bx').getBoundingClientRect(), B = document.querySelector('.qrB').getBoundingClientRect(), t = document.querySelector('#trTx').getBoundingClientRect(); return { r: [r.top, r.bottom], bx: [bx.top, bx.bottom], B: [B.top, B.bottom], t: t.top, n: document.querySelectorAll('.qrB').length, hit: [.1, .5, .9].map(k => document.elementFromPoint(r.left + 14, r.top + r.height * k)).every(e => e && m.contains(e)) }; });
+      ok(g.n === 1 && g.hit && g.r[0] >= g.bx[0] - 1 && g.r[1] <= g.B[0] + 1 && g.B[1] <= g.t + 1, T + 'la risposta del coach si legge intera, poi emoji e frasi, poi il campo', g); if (SHOT) await p.screenshot({ path: path.join(SHOT, `risposta-nota-${w}.png`) });
+      ok(await p.evaluate(() => { const x = document.querySelector('#trSe'); x.scrollIntoView({ block: 'end' }); const r = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), T + 'il tasto Invia della nota è libero');
+      await p.click('.qrB [data-s="Provo e ti dico"]'); await p.waitForFunction(() => /Inviato/.test((document.querySelector('.qrM') || {}).textContent || '')); ok(rpc.length === 1 && rpc[0].p_text === 'Provo e ti dico', T + 'frase pronta inviata con un tocco', rpc); await p.waitForSelector('.qrB', { state: 'detached' });
+      await p.evaluate(q => QUICKREPLY.show({ q, title: 'x', body: '' }), E); await p.waitForTimeout(300); await p.evaluate(() => document.querySelector('.tr-ov [data-x]').click()); await p.waitForTimeout(500); ok(await p.evaluate(() => !document.querySelector('.qrB') && !document.body.classList.contains('qrFix')), T + 'chiusa la nota, si chiude anche la barra');
+      ok(!p._errs, T + 'nessun errore', p._errs);
+    } catch (e) { ok(false, T + String(e.message || e).split('\n').slice(0, 2).join(' ')); if (SHOT) await p.screenshot({ path: path.join(SHOT, `risposta-nota-err-${w}.png`) }); } await p.context().close(); }
   await b.close(); srv.close(); console.log(fail ? fail + ' ERRORI' : 'tutto ok'); process.exit(fail ? 1 : 0);
 })();
