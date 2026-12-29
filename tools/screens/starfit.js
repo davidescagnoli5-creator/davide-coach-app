@@ -24,6 +24,8 @@ const BG = { on: true, at: ago(.1), err: '' };
   const end = async (p, n) => { const e = (p._errs || []).filter(x => !/postgres_changes/.test(x)); ok(!e.length, n + ': nessun errore JS', e.slice(0, 2)); await p.context().close(); };
 
   const J = []; // sezioni indipendenti, 4 alla volta
+  J.push(async () => { const x = await b.newContext({ viewport: { width: 390, height: 844 } }), p = await x.newPage(); await p.route(/supabase\.co|fonts\.g/, r => r.abort()); await p.goto(origin + '/#dispositivi'); await p.waitForTimeout(7500);
+    const t = await p.evaluate(() => (document.querySelector('#dev-starfit .sfTag') || {}).textContent); ok(t === 'Accedi per vedere lo stato', 'senza account: invita ad accedere, non resta su «Controllo lo stato…»', t); await x.close(); });
   J.push(async () => { const p = await open({ w: 1440, h: 900, keys: [] }); const n = await p.evaluate(() => [...document.querySelectorAll('#devs [id^="dev-"] .dev b')].map(x => x.textContent)); let c = await card(p);
     ok(n.length === 15, 'computer: 15 schede', n); ok(OLD.every(x => n.includes(x)) && JSON.stringify(n.filter(x => !/^Starfit/.test(x))) === JSON.stringify(OLD), 'le 14 schede di prima, stessi nomi e stesso ordine', n);
     ok(c.k === 'off' && /Non collegata/.test(c.t), 'senza collegamento: «Non collegata»', c); ok(/Health Connect/.test(c.t) && /Apple Salute/.test(c.t), 'da computer: istruzioni Android e iPhone');
