@@ -69,7 +69,7 @@
     if (card.classList.contains('folded') !== shut || (shut && !card.querySelector('.foldX'))) apply(card, h, shut);
   }
   let queued = false;
-  function scan() { queued = false; document.querySelectorAll(SEL.join(',')).forEach(c => { if (!c.hidden) setup(c); }); }
+  function scan() { queued = false; document.querySelectorAll(SEL.join(',')).forEach(c => { if (!c.hidden && !c.closest('.dcSnap')) setup(c); }); }
   const later = () => { if (!queued) { queued = true; requestAnimationFrame(scan); } };
   // solo nodi aggiunti o tolti (non gli attributi): le classi messe qui non fanno ripartire l'osservatore
   new MutationObserver(later).observe(document.body, { childList: true, subtree: true });

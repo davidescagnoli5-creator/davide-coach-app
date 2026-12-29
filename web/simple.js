@@ -45,6 +45,9 @@ body.vsOn #v-oggi .grid{gap:10px}
      «Nota del coach» con gli 82,5 kg, anello e valori di esempio se non c'è un dispositivo collegato). Le sezioni vere restano tutte. */
   st.textContent += `body.oggiVero #v-oggi [data-lay="oggiG"]>[data-sec="todo"],body.oggiVero #v-oggi [data-lay="oggiG"]>[data-sec="nota"],body.oggiVero #v-oggi #oDemo,
 body.oggiVero #v-oggi:has(#oDemo:not([hidden])) [data-lay="oggiK"]{display:none!important}`;
+  /* r358: la copia della pagina mostrata all'apertura (.dcSnap, perf.js) non ha gli id: stesse regole anche per lei, così ha già la forma giusta */
+  window.SNAPCSS = css => css.replace(/#v-oggi\.on\{/g, '#v-oggi.on>.dcSnap{').replace(/#v-oggi>/g, '#v-oggi>.dcSnap>').replace(/#(hmBox|stage|ring|oDemo|oH)\b/g, '[data-snap-id="$1"]');
+  st.textContent += SNAPCSS(st.textContent);
   const isCli = () => { const d = window.DC; return !!(d && d.prof && d.prof.role === 'client'); };
   function wanted() {
     if (!isCli()) return false;
@@ -64,6 +67,7 @@ body.oggiVero #v-oggi:has(#oDemo:not([hidden])) [data-lay="oggiK"]{display:none!
     if (t.innerHTML !== html) t.innerHTML = html;
   }
   function apply() {
+    if (document.body.classList.contains('dcBoot')) return; // r358: finché l'accesso è in corso resta la vista dell'ultima visita
     document.body.classList.toggle('oggiVero', isCli());
     const on = wanted(), b = document.body.classList;
     if (b.contains('vsOn') !== on) b.toggle('vsOn', on);
@@ -81,6 +85,6 @@ body.oggiVero #v-oggi:has(#oDemo:not([hidden])) [data-lay="oggiK"]{display:none!
   addEventListener('dc-auth', apply); addEventListener('dc-prof', apply);
   addEventListener('storage', e => { if (e.key === K || e.key === 'dcLay') apply(); });
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', apply); else apply();
-  setTimeout(apply, 1500);
+  setTimeout(apply, 1500); addEventListener('dc-shell-off', apply);
   window.SIMPLE = { apply, on: () => document.body.classList.contains('vsOn') };
 })();

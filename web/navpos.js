@@ -21,9 +21,9 @@ body.nv-h.nv-l .nvH::before,body.nv-h.nv-r .nvH::before{width:4px;height:36px}
 /* Il pulsante "Barra" resta SEMPRE visibile: fisso sul bordo della barra, fuori dallo scorrimento delle voci.
    Con "mostra tutto" le voci sono tante e la barra scorre: senza questo, il pulsante (ultimo in fila) finiva fuori vista. */
 .tabs .nvCfg{color:var(--tx-onacc,color-mix(in srgb,var(--blk) 34%,white))}
-.tabs .nvCfg{position:sticky;right:0;bottom:0;z-index:3;flex:0 0 auto;min-width:64px;background:var(--blk);box-shadow:-10px 0 14px -8px rgba(0,0,0,.55),0 -8px 14px -10px rgba(0,0,0,.55);border-left:1px solid color-mix(in srgb,var(--blk) 78%,white)}
+.tabs .nvCfg{position:sticky;right:0;bottom:0;z-index:3;flex:0 0 auto;min-width:64px;background:var(--bar,var(--blk));box-shadow:-10px 0 14px -8px rgba(0,0,0,.55),0 -8px 14px -10px rgba(0,0,0,.55);border-left:1px solid color-mix(in srgb,var(--blk) 78%,white)}
 nav.side{overflow-y:auto}
-nav.side .nvCfg{margin-top:6px;position:sticky;bottom:0;z-index:3;background:var(--blk);box-shadow:0 -10px 16px -10px rgba(0,0,0,.6)}
+nav.side .nvCfg{margin-top:6px;position:sticky;bottom:0;z-index:3;background:var(--bar,var(--blk));box-shadow:0 -10px 16px -10px rgba(0,0,0,.6)}
 .tabs{scrollbar-width:thin}
 .nvP{position:fixed;z-index:70;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.3);padding:14px;width:min(300px,92vw);left:50%;top:50%;transform:translate(-50%,-50%)}
 .nvP b{display:block;margin-bottom:8px}.nvP .g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
@@ -34,7 +34,7 @@ nav.side .nvCfg{margin-top:6px;position:sticky;bottom:0;z-index:3;background:var
 @media(min-width:901px){
  body.nv-r .app{grid-template-columns:minmax(0,1fr) 240px} body.nv-r nav.side{order:2}
  body.nv-b .app,body.nv-h .app{grid-template-columns:minmax(0,1fr)} body.nv-b nav.side,body.nv-h nav.side{display:none}
- body.nv-b .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--blk);padding:6px 4px;z-index:9;overflow-x:auto;justify-content:safe center}
+ body.nv-b .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--bar,var(--blk));padding:6px 4px;z-index:9;overflow-x:auto;justify-content:safe center}
  body.nv-b .tabs a{flex:0 0 84px;color:var(--tx-onacc,color-mix(in srgb,var(--blk) 34%,white));text-decoration:none;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:10px;min-height:48px}
  body.nv-b .tabs a svg{width:21px;height:21px} body.nv-b .tabs a.on{color:var(--tx-onacc,#fff);background:var(--blu)}
  body.nv-h.nv-b .tabs{transform:translateY(110%)}
