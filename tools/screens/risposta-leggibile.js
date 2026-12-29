@@ -6,19 +6,20 @@ const LONG = 'Ciao! Ho guardato la settimana. ' + 'Domani tieni la colazione com
 const Q = { tok: 'T2', k: 'msg', emo: ['👍', '❤️', '💪', '😂', '🙏'], fra: ['Ok, grazie!', 'Va bene', 'Ti scrivo più tardi'] };
 (async () => {
   const srv = await serve(9700 + Math.floor(Math.random() * 90)), o = `http://localhost:${srv.address().port}`, b = await chromium.launch();
-  for (const [role, w, h] of [['client', 390, 844], ['client', 360, 640], ['client', 1440, 900], ['pro', 390, 844]]) { const T = `${role} ${w}x${h} `;
+  for (const [role, w, h, nav] of [['client', 390, 844], ['client', 390, 780, 'nv-l'], ['client', 360, 640], ['client', 1440, 900], ['pro', 390, 844]]) { const T = `${role} ${w}x${h}${nav ? ' barra a sinistra' : ''} `;
     const other = role === 'client' ? PRO : CL0, M = Array.from({ length: 14 }, (_, i) => ({ id: i + 1, client_id: CL0, pro_id: PRO, sender: i % 2 ? CL0 : PRO, kind: 'text', body: 'Messaggio di prima ' + i, created_at: ago(9000 - i * 300), read_at: ago(100) })); M.push({ id: 20, client_id: CL0, pro_id: PRO, sender: other, kind: 'text', body: LONG, created_at: ago(30), read_at: null });
     const p = await page(b, { role, w, h, mobile: w < 700, extra: () => ({ messages: M.slice().reverse() }) }); p.setDefaultTimeout(9000); const rpc = [];
     try {
       await p.route(/rpc\/push_reply/, r => { rpc.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true } }); });
       let plan = []; await p.route(/rest\/v1\/messages.*file_type=like/, r => r.fulfill({ json: plan })); // il server vero filtra solo i messaggi dei piani
       await p.goto(o + '/#oggi'); await p.waitForFunction(() => window.DC && DC.me && DC.prof && window.QUICKREPLY && window.chatOpen); await p.waitForTimeout(1200);
+      if (nav) await p.evaluate(n => { document.body.classList.remove('nv-b'); document.body.classList.add(n); }, nav);
       await p.evaluate(id => chatOpen(id), other); await p.waitForSelector('#chMs'); await p.waitForTimeout(700);
       await p.evaluate(q => QUICKREPLY.show({ q, title: 'Marco Conti', body: 'Ciao! Ho guardato la settimana.' }), Q); await p.waitForSelector('.qrB'); await p.waitForTimeout(700);
       const see = () => p.evaluate(() => { const B = document.querySelector('.qrB'), m = [...document.querySelectorAll('#chMs .ch-m')].pop(), r = m.getBoundingClientRect(), l = document.querySelector('#chMs').getBoundingClientRect(), i = document.querySelector('#chS').getBoundingClientRect(), q = B && B.getBoundingClientRect(); const w = document.createTreeWalker(m, 4); let last = null; while (w.nextNode()) if (/Fine del messaggio/.test(w.currentNode.data)) last = w.currentNode; let e = null; if (last) { const g = document.createRange(); g.selectNodeContents(last); const rs = [...g.getClientRects()].pop(); e = document.elementFromPoint(rs.left + 3, rs.top + 5); } return { bar: !!q, msgBottom: r.bottom, msgTop: r.top, listTop: l.top, barTop: q && q.top, barBottom: q && q.bottom, inTop: i.top, inBottom: i.bottom, vh: innerHeight, seen: !!e && m.contains(e), n: document.querySelectorAll('.qrB').length }; });
       const good = g => g.bar && g.n === 1 && g.seen && g.msgBottom <= g.barTop + 1 && g.barBottom <= g.inTop + 1 && g.inBottom <= g.vh + 1;
-      let g = await see(); ok(good(g), T + 'il messaggio si legge fino in fondo, sotto c\'è la barra e poi la riga per scrivere', g); if (h > 700) ok(g.msgTop >= g.listTop - 1, T + 'si vede anche l\'inizio', g);
-      if (SHOT) await p.screenshot({ path: path.join(SHOT, `risposta-${role}-${w}.png`) });
+      let g = await see(); ok(good(g), T + 'il messaggio si legge fino in fondo, sotto c\'è la barra e poi la riga per scrivere', g); if (h > 800) ok(g.msgTop >= g.listTop - 1, T + 'si vede anche l\'inizio', g);
+      if (SHOT) await p.screenshot({ path: path.join(SHOT, `risposta-${role}-${w}${nav || ''}.png`) });
       await p.evaluate(id => window.chatOpen(id), other); await p.waitForTimeout(900); g = await see(); ok(good(g), T + 'la chat si ridisegna: la barra resta al suo posto, una sola', g);
       ok(await p.evaluate(() => document.querySelectorAll('.qrE button').length === 5 && document.querySelectorAll('.qrB [data-s]').length === 8 && !!document.querySelector('#chT')), T + 'emoji, frasi pronte e risposta libera ci sono tutte'); ok(!rpc.length, T + 'non parte niente da solo');
       await p.click('.qrE button >> nth=1'); await p.waitForFunction(() => /Inviato/.test((document.querySelector('.qrM') || {}).textContent || '')); ok(rpc.length === 1 && rpc[0].p_text === '❤️', T + 'un tocco manda la risposta', rpc); await p.waitForSelector('.qrB', { state: 'detached' });

@@ -126,7 +126,7 @@ st.textContent = `
 .gIn{flex-wrap:wrap}.gIn textarea{flex:1 0 100%!important}.gIn .btn{margin-left:auto}}
 #gMs>.fdBox.in{top:-14px;margin:-14px -14px 0;flex:none}
 /* chat col coach nella colonna stretta (iPhone con la barra a sinistra): tasto e campo per scrivere interi */
-.ch-th:has(>#chS){container-type:inline-size}@container (max-width:330px){body.mobCli .ch-hd:has(>#chUn),.ch-hd:has(>#chUn){flex-wrap:wrap!important}.ch-hd>#chUn{margin-left:auto}#chS:not(.hold){flex-wrap:wrap}#chS:not(.hold) textarea{flex:1 0 100%}#chS:not(.hold) .btn{margin-left:auto}}
+.ch-th:has(>#chS){container-type:inline-size}@container (max-width:310px){body.mobCli .ch-hd:has(>#chUn),.ch-hd:has(>#chUn){flex-wrap:wrap!important}.ch-hd>#chUn{margin-left:auto}#chS:not(.hold){flex-wrap:wrap}#chS:not(.hold) textarea{flex:1 0 100%}#chS:not(.hold) .btn{margin-left:auto}}
 .ch-hd .ch-nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ch-tl{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 10px 6px 11px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-height:38px}
 .ch-tl svg{width:18px;height:18px;flex:none}.ch-tl i{display:inline-grid;transition:transform .2s}.ch-tl i svg{width:14px;height:14px}
