@@ -19,6 +19,7 @@
   st.textContent = `.pfvP{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:6px}
 .pfvP button,#nDia .dyA .pfvP button,.mtk .pfvP button,.amF .pfvP button{width:100%;min-height:44px;font:inherit;font-weight:700;font-size:14px;border:1.5px solid var(--blu);background:var(--bg);color:var(--blu);border-radius:99px;padding:7px 10px;cursor:pointer}
 .pfvO .bx{padding-bottom:calc(20px + var(--sab,0px))}.pfvO h3{font-size:15px;margin:14px 0 6px}.pfvO .note{margin:6px 0}
+.pfvM{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pfvM button{min-height:48px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg);color:inherit;font:inherit;font-size:13.5px;font-weight:700;padding:4px 6px;cursor:pointer}
 .pfvF{display:flex;gap:8px;flex-wrap:wrap}.pfvF .ph{position:relative;width:84px;height:84px;border-radius:14px;overflow:hidden;background:var(--ice)}.pfvF .ph img{width:100%;height:100%;object-fit:cover;display:block}
 .pfvF .ph button{position:absolute;top:4px;right:4px;width:30px;height:30px;border:0;border-radius:99px;background:rgba(11,13,18,.75);color:#fff;font-size:16px;line-height:1;cursor:pointer}
 .pfvR{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.pfvR button{min-height:48px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg);color:inherit;font:inherit;font-weight:700;cursor:pointer}
@@ -141,7 +142,7 @@
     if (document.querySelector('.pfvO')) return;
     const row = opt.row || null, day = (row && row.day) || opt.day || iso(new Date()), meal = String((row && row.meal) || opt.meal || 'Pasto').slice(0, 200);
     const a0 = (row && row.data && row.data.ai) || null;
-    const S = { ph: [], aus: [], note: (a0 && a0.note) || '', est: a0 && a0.items ? { ...a0, items: a0.items.map(x => ({ ...x, per100: { ...x.per100 } })) } : null, busy: false, err: '', repl: null, plan: [], old: ((row && row.data && row.data.media) || []).filter(x => okP(x.p)), gone: [] };
+    const S = { ph: [], aus: [], note: String(opt.note || (a0 && a0.note) || '').slice(0, 600), est: a0 && a0.items ? { ...a0, items: a0.items.map(x => ({ ...x, per100: { ...x.per100 } })) } : null, busy: false, err: '', repl: null, plan: [], old: ((row && row.data && row.data.media) || []).filter(x => okP(x.p)), gone: [] };
     if (S.est) S.est.food = true;
     S.old.forEach(x => { if (x.k === 'img') S.ph.push({ p: x.p }); else if (x.k === 'aud') S.aus.push({ p: x.p, dur: x.d || 0, h: '' }); });
     // testo di ogni vocale già salvato (con uno solo basta la trascrizione intera)
@@ -259,14 +260,15 @@
     const sub = x => [showK() ? R(x.per100.kcal * x.g / 100) + ' kcal' : '', x.st === 'crudo' ? 'a crudo' : x.st === 'cotto' ? 'cotto' : '', x.src === 'crea' ? 'valori CREA' : ''].filter(Boolean).join(' · ') || 'tocca per cambiare';
     function draw() {
       if (dead) return; keepNote(); const e = S.est, foc = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.no != null, B = S.busy || S.saving;
-      inn.innerHTML = `<p class="note">Fotografa il piatto, racconta cosa hai mangiato, o tutte e due: insieme la stima è più precisa. Dì le quantità se le sai, i condimenti e cosa hai lasciato.</p>
+      const alt = !!opt.more && !e; // «Ho mangiato altro»: poche parole e tutti i modi di inserire insieme
+      inn.innerHTML = `<p class="note">${alt ? 'Foto, voce o due parole: alimenti, calorie e macro li calcola l\'AI.' : 'Fotografa il piatto, racconta cosa hai mangiato, o tutte e due: insieme la stima è più precisa. Dì le quantità se le sai, i condimenti e cosa hai lasciato.'}</p>
         ${S.ph.length ? `<div class="pfvF">${S.ph.map((x, i) => `<div class="ph"><img ${x.u ? `src="${x.u}"` : `data-pfi="${esc(x.p)}"`} alt="Foto ${i + 1} del pasto">${B ? '' : `<button type="button" data-rm="${i}" aria-label="Togli la foto ${i + 1}">×</button>`}</div>`).join('')}</div>` : ''}
         ${S.ph.length < MAXF && !B ? '<div class="pfvR"><button type="button" data-a="cam">📷 Scatta</button><button type="button" data-a="gal">🖼 Dalla galleria</button></div>' : ''}
-        <h3>${S.aus.length > 1 ? 'Vocali' : 'Vocale'}</h3>${S.aus.map((x, i) => `<div class="pfvA">${player(x.u ? `preload="metadata" src="${x.u}"` : `preload="none" data-pfu="${esc(x.p)}"`, x.dur)}${B ? '' : `<button type="button" class="pfvX" data-a="rmv" data-i="${i}" aria-label="Togli il vocale${S.aus.length > 1 ? ' ' + (i + 1) : ''}">✕</button>`}</div>${x.h ? `<p class="note">Ho sentito: «${esc(x.h)}»</p>` : ''}`).join('')}
+        ${alt && !S.aus.length ? '<div style="height:10px"></div>' : `<h3>${S.aus.length > 1 ? 'Vocali' : 'Vocale'}</h3>`}${S.aus.map((x, i) => `<div class="pfvA">${player(x.u ? `preload="metadata" src="${x.u}"` : `preload="none" data-pfu="${esc(x.p)}"`, x.dur)}${B ? '' : `<button type="button" class="pfvX" data-a="rmv" data-i="${i}" aria-label="Togli il vocale${S.aus.length > 1 ? ' ' + (i + 1) : ''}">✕</button>`}</div>${x.h ? `<p class="note">Ho sentito: «${esc(x.h)}»</p>` : ''}`).join('')}
         ${S.aus.length < MAXV && !(B && S.aus.length) ? `<button type="button" class="pfvV${S.aus.length ? ' more' : ''}" data-vo ${B ? 'disabled' : ''}>${VO()}</button>` : ''}
         ${S.more && e && !B ? '<p class="note" data-more><b>Hai cambiato foto o vocali:</b> tocca «Ricalcola» per metterlo nel conto.</p>' : ''}
         ${heard() && e ? fixT(e.fix, 1) : ''}${e && e.unheard ? `<p class="note pfvE">${esc(e.unheard)}</p>` : ''}
-        <h3>${e ? 'Correggi a parole' : 'Vuoi aggiungere qualcosa?'}</h3><textarea data-no rows="2" maxlength="600" ${B ? 'disabled' : ''} placeholder="${e ? 'Es. il riso era 80 g a crudo, niente olio' : 'Facoltativo, es. condito con un cucchiaio d\'olio'}">${esc(S.note)}</textarea>
+        <h3>${e ? 'Correggi a parole' : alt && !S.ph.length && !S.aus.length ? 'Oppure scrivilo' : 'Vuoi aggiungere qualcosa?'}</h3><textarea data-no rows="2" maxlength="600" ${B ? 'disabled' : ''} placeholder="${e ? 'Es. il riso era 80 g a crudo, niente olio' : alt && !S.ph.length && !S.aus.length ? 'Es. un panino con prosciutto e una mela' : 'Facoltativo, es. condito con un cucchiaio d\'olio'}">${esc(S.note)}</textarea>
         ${e ? `<div data-res><h3>${esc(e.title || 'Il tuo pasto')}</h3><div class="pfvT" data-tot></div>
           <div style="margin-top:8px">${e.items.map((x, i) => `${x.dish && (!i || e.items[i - 1].dish !== x.dish) ? `<div class="pfvD"><b>${esc(x.dish)}</b><small data-dk="${esc(x.dish)}"></small></div>` : ''}<div class="pfvI${x.dish ? ' in' : ''}"><button type="button" class="n" data-pk="${i}" title="Tocca per cambiare alimento"><b>${esc(x.name)}</b><small data-ik="${i}"></small></button><label><input type="text" inputmode="numeric" data-g="${i}" value="${R(x.g)}" aria-label="Grammi di ${esc(x.name)}" ${B ? 'disabled' : ''}> g</label><button type="button" class="pfvX" data-ri="${i}" aria-label="Togli ${esc(x.name)}">✕</button></div>`).join('')}</div>
           <button type="button" class="chip" data-a="add">Aggiungi un altro alimento</button>
@@ -274,13 +276,14 @@
         ${S.plan.length && !row && (e || S.ph.length || S.aus.length) ? `<div class="pfvQ"><b>Per oggi hai già segnato «${esc(S.plan[0].name || 'Come da piano')}» in ${esc(meal)}.</b><div class="pfvC"><label><input type="radio" name="pfvRp" value="1" ${S.repl === true ? 'checked' : ''}> Ho mangiato questo al posto di quello</label><label><input type="radio" name="pfvRp" value="0" ${S.repl === false ? 'checked' : ''}> Ho mangiato questo in più</label></div></div>`.replace('Per oggi', day === iso(new Date()) ? 'Per oggi' : 'Quel giorno') : ''}
         ${S.err ? `<p class="pfvE" role="alert">${esc(S.err)}</p>` : ''}
         ${B ? `<div class="pfvW" role="status"><i></i><span>${S.saving ? 'Salvo nel diario…' : S.aus.some(x => !x.h) ? (S.aus.length > 1 ? 'Ascolto i vocali e guardo il piatto…' : 'Ascolto il vocale e guardo il piatto…') : 'Calcolo calorie e macro…'}</span></div>` : `<div class="pfvB">${e ? `<button type="button" class="btn" data-a="save">Salva nel diario</button><button type="button" class="btn ghost" data-a="calc">Ricalcola</button>` : `<button type="button" class="btn" data-a="calc">Calcola calorie e macro</button><button type="button" class="btn ghost" data-a="raw">Salva senza stima</button>`}</div>`}
-        <p class="note">${e ? 'È una stima: grammi e alimenti li correggi tu prima di salvare.' : `Puoi mettere fino a ${MAXF} foto e ${MAXV} vocali per pasto: li conto tutti insieme. Li vedete solo tu e il tuo coach.`}</p>`;
+        ${alt && !B && !S.ph.length && !S.aus.length ? `<h3>Altri modi</h3><div class="pfvM">${opt.more.map((x, i) => `<button type="button" data-more-i="${i}">${esc(x[0])}</button>`).join('')}</div>` : ''}
+        <p class="note"${alt ? ' hidden' : ''}>${e ? 'È una stima: grammi e alimenti li correggi tu prima di salvare.' : `Puoi mettere fino a ${MAXF} foto e ${MAXV} vocali per pasto: li conto tutti insieme. Li vedete solo tu e il tuo coach.`}</p>`;
       if (e) paintT(); live(inn); const vb = q('[data-vo]'); if (vb && window.HOLDMIC) HOLDMIC.wire(vb, { active: () => !!rec, start, stop: () => stop(true), cancel: () => stop(false) }); else if (vb) vb.onclick = () => rec ? stop(true) : start();
       if (foc && !B) { const t = q('[data-no]'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
     }
     o.addEventListener('click', e => {
       if (e.target === o && !(window.OUTCLOSE)) return close(); if (e.target.closest('[data-x]')) return close();
-      const b = e.target.closest('button'); if (!b || S.busy || S.saving) return; const a = b.dataset.a;
+      const b = e.target.closest('button'); if (!b || S.busy || S.saving) return; const a = b.dataset.a; if (b.dataset.moreI != null) { keepNote(); const f = opt.more[+b.dataset.moreI][1], t = S.note; close(); return f(t); }
       if (a === 'cam') q('[data-cam]').click(); else if (a === 'gal') q('[data-gal]').click(); else if (a === 'calc') calc(); else if (a === 'save') save(false); else if (a === 'raw') save(true); else if (a === 'add') pick(null);
       else if (a === 'rmv') { oldGone(S.aus.splice(+b.dataset.i || 0, 1)[0]); S.more = !!S.est; draw(); }
       else if (b.dataset.rm != null) { oldGone(S.ph.splice(+b.dataset.rm, 1)[0]); S.more = !!S.est; draw(); }
@@ -292,6 +295,7 @@
     draw();
     if (opt.start === 'foto') q('[data-cam]') && q('.pfvR') && q('.pfvR').scrollIntoView({ block: 'nearest' });
     if (opt.start === 'voce') { const v = q('[data-vo]'); if (v) v.focus(); start(); }
+    if (opt.auto || opt.start === 'auto') calc();
     return o;
   }
   window.MEALAI = { btns, open, media, report, live, drop, shrink, b64 };

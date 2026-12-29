@@ -1716,16 +1716,18 @@ ${setPos === 'bottom' ? setHtml() : ''}
     sub.forEach(j => dispatchEvent(new CustomEvent('dc-plsel', { detail: { key: (P._day > 0 ? P._day : 0) + ':' + j + ':0:0' } })));
     toast('Pasti successivi ricalcolati per mantenere la giornata');
   }
-  function cliMeal(m, i) {
+  // nota del pasto o dell'opzione scelta: nel pasto sta chiusa dietro «Indicazioni del coach» (mealtrack.js)
+  function cliNote(m, i) { const P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {}, oi = (m.opts || []).length ? ((getSel().o || {})[(P._day > 0 ? P._day : 0) + ':' + i] || 0) : 0, o = oi && m.opts[oi - 1]; return [o && o.note, m.note].filter(Boolean).join('\n\n'); }
+  function cliMeal(m, i, nt) { // nt: comandi e indicazioni li mette chi chiama (look.js)
     const v = getSel(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {}, dk = (P._day > 0 ? P._day : 0) + ':' + i;
     const oi = (m.opts || []).length ? ((v.o || {})[dk] || 0) : 0, base = oi && m.opts[oi - 1] ? m.opts[oi - 1] : m;
     const r = m.fk && m.kcal && Math.abs(m.kcal / m.fk - 1) > .02 ? m.kcal / m.fk : 1, F = foodsOf(base);
     const tabs = (m.opts || []).length ? `<div class="pvOp">${[m, ...m.opts].map((o, k) => `<button type="button" data-pvo="${dk}:${k}" class="${k === oi ? 'on' : ''}">${k ? esc(o.n || 'Opzione ' + 'ABCDEFGH'[k]) : 'Opzione A'}</button>`).join('')}</div>` : '';
-    if (!F.length) return tabs + (oi && base.note ? `<div>${esc(base.note)}</div>` : '') + track(m, i);
+    if (!F.length) return tabs + (oi && base.note ? `<div>${esc(base.note)}</div>` : '') + (nt ? '' : track(m, i));
     const rows = F.map((x, j) => { const key = dk + ':' + oi + ':' + j, ai = x.alts && x.alts.length ? ((v.a || {})[key] || 0) : 0, y = ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
       const ico = z => z.img ? `<img src="${esc(z.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ic">${foodIco(z)}</span>`;
       return `<div>${ico(y)}<span><b>${esc(y.name || y.n)}</b>${y.brand ? ' · ' + esc(y.brand) : ''} ${gq(y, r, key)}${(x.alts || []).length ? `<button type="button" class="pvA" data-pva="${key}">⇄ ${x.alts.length + 1} scelte</button>` : ''}</span></div>${gEd(y, r, key)}${pvOpen.has(key) ? `<div class="pvL">${[x, ...x.alts].map((z, k) => `<button type="button" data-pvc="${key}:${k}" class="${k === ai ? 'on' : ''}">${ico(z)}<span><b>${esc(z.name || z.n)}</b>${z.brand ? ' · ' + esc(z.brand) : ''} · ${qty(z, r)}</span></button>`).join('')}<button type="button" class="pvX" data-pvx="${key}" aria-label="Chiudi le scelte">× Chiudi</button></div>` : ''}`; }).join('');
-    return tabs + `<div class="mfL">${rows}${r !== 1 ? '<small>Quantità adattate alla settimana in corso</small>' : ''}${gHint(F, v, dk, oi, r)}${pvAsk && pvAsk.i === i ? `<span class="pvAsk"><b>Ricalcolo i pasti successivi?</b>${esc(pvAsk.txt)}<br><button type="button" class="ok" data-pvrc="${i}">Sì, ricalcola</button><button type="button" data-pvrcx="${i}">No, lascia così</button></span>` : ''}${pvDone && pvDone.i === i ? `<small class="pvDone">${esc(pvDone.txt)}</small>` : ''}</div>` + (oi && base.note ? `<div>${esc(base.note)}</div>` : '') + track(m, i);
+    return tabs + `<div class="mfL">${rows}${r !== 1 ? '<small>Quantità adattate alla settimana in corso</small>' : ''}${gHint(F, v, dk, oi, r)}${pvAsk && pvAsk.i === i ? `<span class="pvAsk"><b>Ricalcolo i pasti successivi?</b>${esc(pvAsk.txt)}<br><button type="button" class="ok" data-pvrc="${i}">Sì, ricalcola</button><button type="button" data-pvrcx="${i}">No, lascia così</button></span>` : ''}${pvDone && pvDone.i === i ? `<small class="pvDone">${esc(pvDone.txt)}</small>` : ''}</div>` + (nt ? '' : (oi && base.note ? `<div>${esc(base.note)}</div>` : '') + track(m, i));
   }
   // scelta registrabile (mealtrack.js): spunta, storico delle scelte, "ho mangiato altro"
   const track = (m, i) => { try { return window.MEALTRACK ? MEALTRACK.html(m, i) : ''; } catch (e) { return ''; } };
@@ -1822,7 +1824,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
   /* ---------- collegamenti con il resto dell'app ---------- */
   window.mealEditor = (id, name, draft, tpl, po) => mealEditor(id, name, draft, tpl, po);
   window.suppEditor = (id, name, draft, tpl, po) => suppEditor(id, name, draft, tpl, po);
-  window.PLANS = { mealCard, mealWindow, assignTo, wkDrafts, askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayAt, dayBar, cliMeal, cliChoice, cliTot, mealBrief, selRestore, selSeen, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
+  window.PLANS = { mealCard, mealWindow, assignTo, wkDrafts, askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayAt, dayBar, cliMeal, cliNote, cliChoice, cliTot, mealBrief, selRestore, selSeen, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
   // scheda cliente: tab "Piani e storico" (prima tra quelle aggiunte da coachpro)
   const hook = () => {
     const CP = window.COACHPRO; if (!CP || CP._plHook) return !!(CP && CP._plHook);
