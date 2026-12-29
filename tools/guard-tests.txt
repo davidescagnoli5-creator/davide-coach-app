@@ -149,3 +149,4 @@ testo-diario
 etichetta
 risposta-leggibile
 gruppo-leggibile
+community-testata
