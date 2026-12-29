@@ -272,19 +272,20 @@ function salWeb(){const ua=navigator.userAgent||'',and=/Android/i.test(ua),ios=/
 /* Apple Salute su iPhone senza app: Comando rapido "Meridian Salute" (tools/shortcut) che legge Salute e manda i dati di oggi
    a hc_ios con un codice personale (hc_key_new). Il codice si copia con lo stesso tocco che scarica il comando. */
 const IOS_SC='/meridian-salute.shortcut';
-function iosSalute(){return '<div class="iosSal"><p class="note"><b>Apple Salute (Apple Watch, bilance e app che scrivono in Salute):</b> si collega con il comando gratuito «Meridian Salute». Si fa una volta sola, poi i dati arrivano da soli ogni sera.</p>'
+function iosSalute(sf){return '<div class="iosSal">'+(sf?'':'<p class="note"><b>Apple Salute (Apple Watch, bilance e app che scrivono in Salute):</b> si collega con il comando gratuito «Meridian Salute». Si fa una volta sola, poi i dati arrivano da soli ogni sera.</p>')
  +'<p><button class="btn" type="button" data-iossal>Collega Apple Salute</button></p>'
  +'<div id="iosSalSteps" hidden><p class="note" id="iosSalKey"></p><ol class="note" style="margin:6px 0 0 18px;padding:0">'
+ +'<li>Safari chiede se scaricare «Meridian Salute»: tocca <b>Scarica</b>. Il file <b>non si apre da solo</b>: apri i <b>Download</b> di Safari (la freccia ↓ vicino all\'indirizzo) e tocca <b>Meridian Salute</b>. Lo trovi anche nell\'app File → Download.</li>'
  +'<li>Si apre Comandi: tocca <b>Aggiungi comando</b>. Quando chiede il codice Meridian, tieni premuto nel campo e scegli <b>Incolla</b>.</li>'
  +'<li><a href="shortcuts://run-shortcut?name=Meridian%20Salute">Tocca qui per la prima sincronizzazione</a> e consenti la lettura di Salute (tocca <b>Attiva tutto</b>).</li>'
- +'<li>Ogni sera in automatico: in Comandi apri <b>Automazione</b> → <b>+</b> → <b>Ora del giorno</b>, scegli 21:30 e <b>Ogni giorno</b>, poi <b>Esegui subito</b> → Avanti → scegli <b>Meridian Salute</b> → Fine.</li></ol>'
- +'<p class="note">Se non si apre Comandi, <a href="'+IOS_SC+'">scarica qui il comando</a>.</p></div></div>'}
+ +(sf?'<li>Da solo dopo ogni pesata: in Comandi apri <b>Automazione</b> → <b>+</b> → <b>App</b> → scegli Starfit → quando si chiude → <b>Esegui subito</b> → scegli <b>Meridian Salute</b> → Fine.</li></ol>':'<li>Ogni sera in automatico: in Comandi apri <b>Automazione</b> → <b>+</b> → <b>Ora del giorno</b>, scegli 21:30 e <b>Ogni giorno</b>, poi <b>Esegui subito</b> → Avanti → scegli <b>Meridian Salute</b> → Fine.</li></ol>')
+ +'<p class="note">Se il download non parte, <a href="'+IOS_SC+'">scarica qui il comando</a>. Se usi Meridian dall\'icona sulla schermata Home e non succede niente, apri questa pagina in Safari.</p></div></div>'}
 async function iosKey(){const r=await DC.sb.rpc('hc_key_new',{p_device:'iphone-comando'});if(r.error)throw new Error(r.error.message);return r.data}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-iossal]');if(!b)return;if(!(window.DC&&DC.sb&&DC.me)){toast('Entra con il tuo account e riprova.');return}
  b.disabled=true;b.textContent='Preparo il codice…';const kp=iosKey();let copied=false;
  try{if(window.ClipboardItem&&navigator.clipboard&&navigator.clipboard.write){navigator.clipboard.write([new ClipboardItem({'text/plain':kp.then(k=>new Blob([k],{type:'text/plain'}))})]).then(()=>{copied=true}).catch(()=>{})}}catch(err){}
  kp.then(async k=>{if(!copied){try{await navigator.clipboard.writeText(k);copied=true}catch(err){}}
-  const box=$('iosSalSteps'),kk=$('iosSalKey');if(box)box.hidden=false;
+  const w=b.closest('.iosSal')||document,box=w.querySelector('#iosSalSteps'),kk=w.querySelector('#iosSalKey');if(box)box.hidden=false;
   if(kk)kk.innerHTML=(copied?'<b>Codice copiato.</b> ':'<b>Il tuo codice</b> (tienilo premuto e copialo): ')+'<code style="user-select:all;word-break:break-all">'+esc(k)+'</code>';
   b.disabled=false;b.textContent='Rifai il collegamento';setTimeout(()=>{location.href=IOS_SC},copied?400:4000)})
  .catch(err=>{b.disabled=false;b.textContent='Collega Apple Salute';toast('Non riesco a creare il codice: '+err.message)})});

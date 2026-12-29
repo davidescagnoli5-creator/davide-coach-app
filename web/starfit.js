@@ -50,7 +50,7 @@
   function refresh() {
     if (busy) return busy;
     return busy = (async () => {
-      const me = D().me && D().me.id; if (!me) return; const j = await read(); if (!D().me || D().me.id !== me) return; cur = j; T0 = Date.now(); paint();
+      const me = D().me && D().me.id; if (!me) return; const j = await read(); if (!D().me || D().me.id !== me) return; cur = j; T0 = Date.now(); if (gWait && !/^(off|load|unk)$/.test(compute(j, 'android').k)) gWait = 0; paint();
       // una pesata nuova arrivata mentre la pagina è aperta: rileggo i dati, così Progressi si aggiorna da solo
       const sig = me + '|' + (((j && j.keys) || []).map(x => x.recv).filter(Boolean).sort().pop() || ''), old = cw; cw = sig;
       if (old && old !== sig && old.split('|')[0] === me) { try { loadWear(); setTimeout(() => { if (D().me && D().me.id === me) loadWear(); }, 6000); } catch (e) {} }
@@ -61,20 +61,99 @@
   const AND = '<p class="note"><b>Android, una volta sola.</b> 1) In Starfit apri le impostazioni e attiva la sincronizzazione con <b>Health Connect</b>, consentendo tutte le misure. 2) Nell\'app Meridian tocca <b>Collega Starfit</b> qui e consenti anche l\'<b>accesso in background</b>. Da lì ti pesi e basta: il telefono controlla circa ogni 15 minuti, anche con Meridian chiusa. Android può ritardare il controllo quando il telefono è fermo da ore o in risparmio energetico.</p><p class="note">Entrano peso, massa grassa, acqua, massa magra, ossa e metabolismo basale. Starfit non passa a Health Connect grasso viscerale, muscolo e proteine: muscolo e proteine li stimiamo, il viscerale arriva solo dalla foto del report in Progressi.</p>';
   const IOS = '<p class="note"><b>iPhone: si fa una volta, ma non è automatico al 100%.</b> Apple lascia leggere Salute solo a un\'app per iPhone o a Comandi. Meridian su iPhone non ha ancora la sua app, quindi il passaggio lo fa il comando gratuito «Meridian Salute».</p><ol class="note" style="margin:6px 0 6px 18px;padding:0"><li>In Starfit attiva la scrittura in <b>Apple Salute</b> (peso, massa grassa, BMI, massa magra).</li><li>Nella scheda Salute tocca <b>Collega Apple Salute</b> e segui i passi.</li><li>In Comandi crea un\'automazione: <b>App</b> → scegli Starfit → quando si <b>chiude</b> → <b>Esegui subito</b> → Meridian Salute. Così il comando parte da solo quando esci da Starfit dopo la pesata.</li></ol><p class="note">Automatico: l\'invio dopo la pesata, se l\'automazione c\'è. Manuale: creare l\'automazione, che Apple non permette di fare al posto tuo. A iPhone bloccato la lettura di Salute può fallire. Con il comando entrano peso, massa grassa e massa magra.</p>';
 
+  const noPerm = s => /permesso|accesso in background/.test(s.x || '');
+  const HCSET = 'Se non si apre niente, Android non lo chiede più: vai in Impostazioni del telefono → Health Connect → Autorizzazioni app → Meridian e consenti tutto, compreso l\'accesso in background.';
   function card(o) {
     const os = plat(), s = compute(cur, os), N = o.native && os === 'android';
     if (s.k === 'load' && !D().me && Date.now() - BOOT > 5000) s.t = 'Accedi per vedere lo stato'; // senza account non c'è niente da controllare
     let act = '';
-    if (N) act = o.hcOn && s.k !== 'off' ? '<button class="btn ghost" data-hcs type="button">Controlla ora</button>' : '<button class="btn" data-hc type="button">Collega Starfit</button>';
+    if (N && s.k === 'err' && noPerm(s)) act = '<button class="btn" data-hc type="button">Consenti i permessi</button>';
+    else if (N) act = o.hcOn && s.k !== 'off' ? '<button class="btn ghost" data-hcs type="button">Controlla ora</button>' : '<button class="btn" data-hc type="button">Collega Starfit</button>';
     else if (os === 'android') act = `<a class="btn" href="${o.appLink}">Apri l'app Meridian</a>`;
     else act = `<button class="btn${os === 'ios' && s.k === 'off' ? '' : ' ghost'}" type="button" data-goto="dev-phone">${os === 'ios' ? 'Collega con Apple Salute' : 'Vai alla scheda Salute'}</button>`;
     const bat = N && s.k === 'stop' && window.NATIVE && NATIVE.has('hcbat') ? '<p><button type="button" class="btn ghost" data-hcbat>Consenti ad app chiusa</button> <span class="note">Batteria → Senza restrizioni.</span></p>' : '';
     const need = os === 'android' && !o.native ? '<p class="note">Si collega dall\'app Meridian per Android (gratis): il tasto la apre, o la scarica se manca.</p>' : '';
     const how = os === 'android' ? AND : os === 'ios' ? IOS : AND + IOS;
-    return { act, body: `<div class="sfSt"><p style="margin:6px 0">${badge(s)}</p>${s.x ? `<p class="note sfWhy">${esc(s.x)}</p>` : ''}${facts(s)}</div>${bat}${need}${s.k === 'ok' ? `<details class="sfHow"><summary>Come funziona</summary>${how}</details>` : how}<p class="note">Riserva, se un giorno serve: foto del report in Progressi o file CSV.</p>` };
+    return { act, body: `<div class="sfSt"><p style="margin:6px 0">${badge(s)}</p>${s.x ? `<p class="note sfWhy">${esc(s.x)}</p>` : ''}${facts(s)}</div>${N && s.k === 'err' && noPerm(s) ? `<p class="note">${HCSET}</p>` : ''}${bat}${need}${s.k === 'ok' ? `<details class="sfHow"><summary>Come funziona</summary>${how}</details>` : how}<p class="note">Riserva, se un giorno serve: foto del report in Progressi o file CSV.</p>` };
   }
   setTimeout(() => { if (!D().me) paint(); }, 5500);
-  function paint() { try { if (typeof devs === 'function' && document.getElementById('dev-starfit') && !document.getElementById('dev-starfit').contains(document.activeElement)) devs(); } catch (e) {} }
+  function paint() { try { if (gBox) gPaint(); } catch (e) {} try { if (typeof devs === 'function' && document.getElementById('dev-starfit') && !document.getElementById('dev-starfit').contains(document.activeElement)) devs(); } catch (e) {} }
+
+  /* Proposta automatica (Davide 29/12): ogni cliente, aprendo Meridian dal telefono, trova da solo la guida per collegare Starfit.
+     Il coach non fa niente. Il cliente dà solo quello che il telefono chiede a lui: i permessi di Health Connect o di Salute.
+     Torna finché non è collegata (dopo 2 giorni, al massimo 5 volte) e ogni 3 giorni se un collegamento già fatto si è fermato.
+     «Non ho una bilancia Starfit» la spegne per sempre. Memoria in profiles.prefs.sfAsk {n, at, no}, con copia sul dispositivo. */
+  let gBox = null, gFor = '', gWait = 0, gLast = '', gGo = 0;
+  const isCli = () => { const d = D(); return !!(d.sb && d.me && d.prof && d.prof.role === 'client' && !(window.VIEWAS && VIEWAS.frame)); };
+  const native = () => !!(window.__NATIVE_APP && window.ReactNativeWebView && window.__NATIVE_APP.hcbg);
+  const ask = () => { let l = {}; try { l = JSON.parse(localStorage.getItem('sfAsk:' + D().me.id) || '{}') || {}; } catch (e) {} const r = (D().prof.prefs || {}).sfAsk || {}; return (r.at || 0) >= (l.at || 0) ? r : l; };
+  async function setAsk(v) {
+    const d = D(); if (!d.me || !d.prof) return; const x = Object.assign({ n: 0 }, ask(), v, { at: Date.now() }), prefs = Object.assign({}, d.prof.prefs || {}, { sfAsk: x }); d.prof.prefs = prefs;
+    try { localStorage.setItem('sfAsk:' + d.me.id, JSON.stringify(x)); } catch (e) {}
+    try { await d.sb.from('profiles').update({ prefs }).eq('id', d.me.id); } catch (e) {}
+  }
+  /* cosa proporre: 'new' da collegare, 'fix' collegamento fermo o non finito, '' niente */
+  function need(s, os, nat, a, now) {
+    if (!os || a.no || !s) return '';
+    const DAY = 864e5, since = now - (a.at || 0), never = !s.seen && (s.k === 'stop' || s.k === 'wait');
+    const fix = os === 'android' ? nat && (s.k === 'err' || s.k === 'stop') : s.k === 'stop' || never;
+    if (fix) return since > 3 * DAY || (never && since > DAY) ? 'fix' : '';
+    return s.k === 'off' && (a.n || 0) < 5 && since > 2 * DAY ? 'new' : '';
+  }
+  const gOcc = () => { const a = document.activeElement; return !!(a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName) || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|range|submit)$/.test(a.type))))
+    || !!document.querySelector('.vcO,.tr-ov,.plO,.pl-ov,.xo,.dyO,.accS,.pmC,.mpuO,.pvO,#dcNews,[data-bn-overlay]') || (window.DCNEWS && DCNEWS.busy()) || (window.PLANMSG && PLANMSG.busy && PLANMSG.busy()) || (window.COACHPOP && COACHPOP.busy()); };
+  async function propose() {
+    if (!isCli() || gBox) return; try { if (localStorage.getItem('dc-no-popups')) return; } catch (e) {}
+    const me = D().me.id; if (gFor === me || !plat() || (window.__NATIVE_APP && !native())) return; // app troppo vecchia: prima c'è l'avviso di aggiornamento
+    gFor = me;
+    const ok = () => isCli() && D().me.id === me;
+    for (let i = 0; i < 40 && ok() && cur === undefined; i++) await new Promise(r => setTimeout(r, 500));
+    for (let calm = 0; calm < 4;) { if (!ok()) { gFor = ''; return; } calm = gOcc() || document.hidden ? 0 : calm + 1; await new Promise(r => setTimeout(r, 700)); } // ultimo in coda: prima novità, piani e messaggi
+    // Health Connect già consentito: la chiave del telefono si crea da sola in pochi secondi, non chiedo niente
+    if (native() && compute(cur, 'android').k === 'off' && typeof S !== 'undefined' && S && S.hcOn) { await new Promise(r => setTimeout(r, 12e3)); await refresh(); }
+    const os = plat(), k = need(compute(cur, os), os, native(), ask(), Date.now()); if (!ok() || !k) return;
+    guide(k); setAsk(k === 'new' ? { n: (ask().n || 0) + 1 } : {});
+  }
+  const LI = L => '<ol class="sfgL">' + L.map(x => '<li>' + x + '</li>').join('') + '</ol>';
+  function gHtml() {
+    const os = plat(), s = compute(cur, os), nat = native(), on = s.k === 'ok' || (s.k === 'wait' && s.seen) || s.k === 'app';
+    const INSF = os === 'ios' ? 'In Starfit apri le impostazioni e attiva la scrittura in <b>Apple Salute</b>.' : 'In Starfit apri le impostazioni e attiva la sincronizzazione con <b>Health Connect</b>, consentendo tutte le misure.';
+    let h = 'Collega la tua bilancia Starfit', sub = 'Lo fai una volta. Poi ti pesi e i dati arrivano qui e al tuo coach.', b = '', f = '';
+    if (on) { h = s.k === 'ok' ? 'Starfit è collegata' : 'Meridian è collegata, manca Starfit'; sub = s.k === 'ok' ? '' : 'Ultimo passaggio, poi ti pesi e basta.';
+      b = `<p>${badge(s)}</p>` + facts(s) + (s.k === 'ok' ? '' : s.k === 'app' ? `<p>${esc(s.x)}</p>` : LI([INSF, 'Pesati con Starfit: il peso compare in Progressi da solo.']));
+      if (os === 'ios') b += '<p><b>Per non doverci più pensare:</b> in Comandi apri <b>Automazione</b> → <b>+</b> → <b>App</b> → Starfit → quando si chiude → <b>Esegui subito</b> → <b>Meridian Salute</b>.</p>';
+      f = '<button type="button" class="btn" data-sfg="done" data-close>Fatto</button>'; }
+    else if (nat) { if (s.k === 'err' || s.k === 'stop') { h = 'Le pesate di Starfit si sono fermate'; sub = s.x; }
+      b = s.k === 'err' && noPerm(s) || s.k === 'off' ? LI([INSF, 'Torna qui, tocca il tasto e consenti tutto, compreso l\'<b>accesso in background</b>: serve per ricevere le pesate con Meridian chiusa.']) + (gGo ? `<p class="note">${HCSET}</p>` : '')
+        : '<p>Android sta fermando Meridian ad app chiusa. Tocca il tasto, poi <b>Batteria</b> → <b>Senza restrizioni</b>.</p>';
+      f = s.k === 'stop' ? '<button type="button" class="btn" data-hcbat>Apri le impostazioni</button>' : `<button type="button" class="btn" data-sfg="go">${gWait ? 'Attendo i permessi…' : gGo ? 'Riprova' : s.k === 'err' ? 'Consenti i permessi' : 'Collega Starfit'}</button>`; }
+    else if (os === 'android') { b = LI(['Tocca il tasto: si apre l\'app Meridian. Se non ce l\'hai, la scarica: apri il file e consenti l\'installazione.', 'Entra con il tuo account: la guida continua da lì.']);
+      f = `<a class="btn" data-sfg="app" href="${typeof merAppLink === 'function' ? merAppLink() : '#dispositivi'}">Apri l'app Meridian</a>`; }
+    else { if (s.k !== 'off') { h = 'Il collegamento con Starfit non è finito'; sub = s.seen ? s.x : 'Il codice è pronto, ma dal tuo iPhone non è ancora arrivato niente. Riprendiamo da qui.'; }
+      b = `<p><b>1.</b> ${INSF}</p><p><b>2.</b> Installa il comando gratuito che porta le pesate da Salute a Meridian:</p>` + (typeof iosSalute === 'function' ? iosSalute(1) : ''); }
+    if (!on) f += '<button type="button" class="chip" data-sfg="later" data-close>Più tardi</button><button type="button" class="lnk sfgN" data-sfg="no">Non ho una bilancia Starfit</button>';
+    return { h, sub, b, f, key: [s.k, s.x, s.w, s.seen, gWait, gGo].join('|') };
+  }
+  function gPaint(force) {
+    const g = gHtml(); if (!gBox || (!force && g.key === gLast)) return;
+    if (!force && plat() === 'ios' && gBox.querySelector('#iosSalSteps:not([hidden])') && !compute(cur, 'ios').seen) return; // sta seguendo i passi: non glieli tolgo da sotto
+    gLast = g.key; gBox.firstElementChild.innerHTML = `<div class="sfgT"><h3>${g.h}</h3>${g.sub ? `<p class="note">${esc(g.sub)}</p>` : ''}${g.b}</div><div class="sfgF">${g.f}</div>`;
+  }
+  function gClose() { if (gBox) { gBox.remove(); gBox = null; clearInterval(gClose.t); } }
+  function guide() {
+    if (gBox) return; if (!document.getElementById('sfgCss')) { const c = document.createElement('style'); c.id = 'sfgCss'; c.textContent = `.sfgO{position:fixed;inset:0;z-index:1290;background:rgba(11,13,18,.62);display:flex;align-items:center;justify-content:center;padding:14px}
+.sfgB{background:var(--card,#fff);color:var(--tx,#14213d);border-radius:18px;max-width:480px;width:100%;max-height:calc(100dvh - 28px - var(--sab,0px));display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.sfgT{overflow-y:auto;overscroll-behavior:contain;padding:20px 18px 6px;font-size:16px;line-height:1.5}.sfgT h3{margin:0 0 6px;font-size:20px}.sfgT p{margin:0 0 12px}.sfgL{margin:0 0 12px;padding-left:22px}.sfgL li{margin:0 0 10px}
+.sfgF{display:flex;flex-direction:column;gap:8px;padding:10px 18px 16px}.sfgF .btn,.sfgF .chip{width:100%;justify-content:center;text-align:center;min-height:46px;box-sizing:border-box}.sfgN{align-self:center;padding:10px}`; document.head.appendChild(c); }
+    const o = gBox = document.createElement('div'); o.className = 'sfgO mpuO'; o.dataset.nosearch = ''; o.dataset.noelcolor = ''; o.dataset.nocn = ''; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Collega la bilancia Starfit');
+    o.innerHTML = '<div class="sfgB"></div>'; gGo = gWait = 0; gPaint(1); document.body.appendChild(o);
+    new MutationObserver((_, ob) => { if (o.isConnected) return; ob.disconnect(); if (gBox === o) { gBox = null; clearInterval(gClose.t); } }).observe(document.body, { childList: true });
+    gClose.t = setInterval(() => { if (!document.hidden) refresh(); }, 8000); // appena il telefono si collega la guida se ne accorge
+    o.addEventListener('click', e => { if (e.target === o) return gClose(); const b = e.target.closest('[data-sfg]'); if (!b) return; const a = b.dataset.sfg;
+      if (a === 'go') { if (gWait) return; gGo = 1; gWait = 1; gPaint(1); try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: 'health-connect' })); } catch (x) {} clearTimeout(guide.t); guide.t = setTimeout(() => { gWait = 0; gPaint(1); }, 45e3); return; }
+      if (a === 'app') return; if (a === 'no') setAsk({ no: true }); gClose(); });
+  }
+  addEventListener('dc-auth', () => { if (!D().me || (gFor && gFor !== D().me.id)) { gClose(); gFor = ''; } setTimeout(propose, 1500); });
 
   /* scheda cliente del coach: stato della bilancia di quel cliente */
   async function coach(box, cid) {
@@ -92,5 +171,6 @@
   addEventListener('hashchange', () => soon(20e3));
   document.addEventListener('visibilitychange', () => soon(20e3));
   setInterval(() => soon(170e3), 60e3);
-  window.STARFIT = { compute, card, refresh, coach, facts, appName, get data() { return cur; } };
+  if (window.DC && DC.me) setTimeout(propose, 1500);
+  window.STARFIT = { compute, need, guide, busy: () => !!gBox, card, refresh, coach, facts, appName, get data() { return cur; } };
 })();

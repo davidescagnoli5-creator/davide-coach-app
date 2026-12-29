@@ -62,7 +62,7 @@
   // solo ad app già aperta: mai sopra a chi sta scrivendo, registrando o ha una finestra aperta
   const occupied = () => { const a = document.activeElement; if (a && (a.isContentEditable || a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|range|submit)$/.test(a.type)))) return true;
     return !!document.querySelector('.vcO,.tr-ov,.plO,.pl-ov,.xo,.dyO,.accS,[data-bn-overlay]'); };
-  const before = () => (window.DCNEWS && DCNEWS.busy()) || (!window.DCNEWS && document.readyState === 'loading') || (window.PLANMSG && PLANMSG.busy && PLANMSG.busy()) || !!document.querySelector('.pvO[aria-label="Privacy e consensi"]');
+  const before = () => (window.STARFIT && STARFIT.busy && STARFIT.busy()) || (window.DCNEWS && DCNEWS.busy()) || (!window.DCNEWS && document.readyState === 'loading') || (window.PLANMSG && PLANMSG.busy && PLANMSG.busy()) || !!document.querySelector('.pvO[aria-label="Privacy e consensi"]');
   async function turn(live) { // aspetta il proprio turno
     for (;;) { if (!isClient()) return false; if (!before() && !(live && occupied()) && !document.hidden) return true; await sleep(250); }
   }
