@@ -31,7 +31,7 @@ const extra = () => ({ meal_plans: [{ id: 1, client_id: CL(0), pro_id: PRO, titl
   await J(A, '[data-pvg="1:1:0:1"]'); await A.evaluate(() => { document.querySelector('[data-pvgi="1:1:0:1"]').value = '2'; }); await J(A, '[data-pvgs="1:1:0:1"]');
   await J(A, '[data-pvg="1:1:0:2"]'); await J(A, '[data-pvg0="1:1:0:2"]'); await J(A, '.lkDone[data-m="1"]'); await A.waitForTimeout(500);
   const f0 = JSON.stringify(row().data.foods); ok(/Pane/.test(f0) && /2 Uova Medie \(110 g\)/.test(f0) && /non mangiato/.test(f0), 'A: variante, unità e «non mangiato» nel Diario', f0);
-  await J(A, '[data-mtko]'); await A.fill('[data-mtki="1"]', 'Ravioli di prova'); await A.fill('[data-mtkv="kcal"]', '526'); await J(A, '[data-mtks="1"]'); await A.waitForTimeout(500);
+  await J(A, '[data-mtko]'); await A.click('.pfvO [data-more-i="2"]'); await A.fill('[data-mtki="1"]', 'Ravioli di prova'); await A.fill('[data-mtkv="kcal"]', '526'); await A.click('.mtkW [data-mtks="1"]'); await A.waitForTimeout(500);
   await A.evaluate(() => document.querySelector('#meals [data-lko="meal:"]').click()); await A.waitForTimeout(400); let t = await txt(A);
   ok(/\+ Ravioli di prova · 526 kcal/.test(t) && /3 alimenti cambiati da te/.test(t), 'A: a pasto chiuso si leggono aggiunta e alimenti cambiati', t);
   if (process.env.SHOT) await A.screenshot({ path: 'tools/screens/out/pasti-due-390.png' });
