@@ -153,3 +153,4 @@ community-testata
 idee-2912
 pasto-semplice
 mirko-pasto
+starfit
