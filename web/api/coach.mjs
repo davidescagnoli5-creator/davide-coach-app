@@ -12,9 +12,10 @@ import { withScience, validateScienceText } from './_science.mjs';
 import live, { cors, ping as livePing } from './_live.mjs';
 import { readScale } from './_scale.mjs';
 import { estimate, MAXI, MAXV } from './_meal.mjs';
+import { readLabel } from './_label.mjs';
 import { run as transcribeRun } from './transcribe.mjs';
 
-let PM = null; // ultimo esito di ping=meal
+let PM = null, PL = null; // ultimo esito di ping=meal e ping=label
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
 const VOICE = `Scrivi come Davide, coach italiano di nutrizione e allenamento: diretto, concreto, dai del tu, numeri precisi (grammi, kg, serie, minuti), una sola cosa da fare per prima, prendi posizione. Frasi brevi alternate a frasi più lunghe. Niente elenchi lunghi, niente emoji, niente frasi da chatbot. Evidenze prima delle mode (creatina 3-5 g al giorno, proteine 1,6-2,2 g/kg, progressione su RPE, sonno e passi contano). Non fai diagnosi e non tocchi farmaci: su dolore acuto, sintomi, patologie, gravidanza o disturbi alimentari dici di sentire il medico.`;
 
@@ -139,6 +140,13 @@ export default async function handler(req, res) {
       PM = { at: Date.now(), v: { ok: true, ms: Date.now() - t0, sentito: tr.text, inteso: insieme.fix, foto: s(foto), vere: 334, insieme: s(insieme) } }; return res.json(PM.v);
     } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
+  if (req.method === 'GET' && /[?&]ping=label/.test(req.url || '')) { // prova della lettura dell'etichetta: immagine fissa di un prodotto inventato (630 kcal, 27 P, 14 C, 50 F)
+    if (PL && Date.now() - PL.at < 6e5) return res.json({ ...PL.v, cached: true }); // un giro ogni 10 minuti, come ping=meal
+    const t0 = Date.now();
+    try { const f = await fetch(`https://${req.headers.host}/img/prova-etichetta.jpg`); if (!f.ok) throw new Error('foto ' + f.status);
+      PL = { at: Date.now(), v: { ms: 0, ...await readLabel([Buffer.from(await f.arrayBuffer()).toString('base64')]) } }; PL.v.ms = Date.now() - t0; return res.json(PL.v);
+    } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const fk = req.headers['x-flows-ai'];
   if (fk) { // passi AI delle automazioni: chiamata dal motore flows (Supabase) con la chiave condivisa FLOWS_AI_KEY
@@ -159,6 +167,11 @@ export default async function handler(req, res) {
   if (b.mode === 'scale') { // report della bilancia: trascrizione dei numeri, il cliente li rivede prima di salvare (non è coaching AI)
     if (!user) return res.status(401).json({ error: 'Accedi per leggere il report' });
     try { return res.json(await readScale(b.images)); }
+    catch (e) { return res.status(502).json({ error: 'Lettura non riuscita: ' + String(e.message || e).slice(0, 160) }); }
+  }
+  if (b.mode === 'label') { // tabella nutrizionale di una confezione: trascrizione dei numeri, nessun dato della persona; si rivede prima di salvare
+    if (!user) return res.status(401).json({ error: 'Accedi per leggere l\'etichetta' });
+    try { return res.json(await readLabel(b.images)); }
     catch (e) { return res.status(502).json({ error: 'Lettura non riuscita: ' + String(e.message || e).slice(0, 160) }); }
   }
   const gate = await aiGate(tokenOf(req)); // AI dell'app nel piano, oppure AI personale collegata (BYOK)

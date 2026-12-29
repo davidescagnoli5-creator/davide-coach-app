@@ -146,3 +146,5 @@ diario-pro
 salta-esercizio
 passi-telefono
 testo-diario
+etichetta
+risposta-leggibile

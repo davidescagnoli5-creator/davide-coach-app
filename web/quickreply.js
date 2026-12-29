@@ -15,12 +15,18 @@
 .qrR.qrE button{font-size:23px;width:48px;padding:0;line-height:1}
 .qrF{display:flex;gap:8px;margin:0}.qrF input{flex:1;min-width:0;min-height:44px;border-radius:12px;border:1.5px solid var(--line,#dfe6f0);background:var(--bg,#fff);color:inherit;font:inherit;font-size:16px;padding:8px 12px;box-sizing:border-box}.qrF .btn{min-height:44px}
 .qrB[data-busy] button,.qrB[data-busy] input{opacity:.55;pointer-events:none}.qrM{margin:0;font-size:14px;font-weight:600}.qrM.bad{color:#b3261e}
-body:has(>.qrB) :is(#asFab,#fcBtn,.ghBar){visibility:hidden!important}`;
-  let bar = null, key = '', keyT = '';
-  const close = () => { if (bar) { bar.remove(); bar = null; } };
+.qrB.qrIn{position:static;transform:none;width:auto;margin:0;border-width:1.5px 0 0;border-radius:0;box-shadow:none;padding:8px 12px 4px;flex:none}
+body:has(.pmC,.mpuO) .qrB{display:none}
+body:has(.qrB) :is(#asFab,#fcBtn,.ghBar){visibility:hidden!important}`;
+  let bar = null, chatBar = false, mo = null, key = '', keyT = '';
+  const close = () => { if (mo) { mo.disconnect(); mo = null; } if (bar) { bar.remove(); bar = null; } };
   // sopra la riga di scrittura della chat, oppure sopra la barra in basso
   function place() {
     if (!bar) return; let b = 12;
+    // in chat la barra sta sopra la riga di scrittura e accorcia l'elenco: il messaggio a cui si risponde resta tutto visibile (Mirko 28/12)
+    if (chatBar) { const inp = ['chS', 'gS'].map(i => document.getElementById(i)).find(x => x && x.offsetParent);
+      if (inp) { if (inp.previousElementSibling !== bar) { const ms = document.getElementById(inp.id === 'chS' ? 'chMs' : 'gMs'), end = ms && ms.scrollHeight - ms.scrollTop - ms.clientHeight < 90; inp.before(bar); bar.classList.add('qrIn'); if (end) ms.scrollTop = 1e9; } return; }
+      if (bar.classList.contains('qrIn') || !bar.isConnected) { bar.classList.remove('qrIn'); document.body.appendChild(bar); } }
     ['.ch-in', '#tabs'].forEach(s => { const el = document.querySelector(s); if (!el) return; const r = el.getBoundingClientRect(); if (r.width > innerWidth * .4 && r.height && r.top > innerHeight * .5 && r.top < innerHeight) b = Math.max(b, innerHeight - r.top + 8); });
     bar.style.setProperty('--qrb', b + 'px');
   }
@@ -36,7 +42,7 @@ body:has(>.qrB) :is(#asFab,#fcBtn,.ghBar){visibility:hidden!important}`;
     m.className = 'qrM bad'; m.hidden = false; m.textContent = d && d.err ? ERR[d.err] || 'Non inviato, riprova.' : 'Non inviato: controlla la connessione e riprova.';
   }
   function show(o) {
-    close(); const q = o.q, chat = q.k === 'msg';
+    close(); const q = o.q, chat = chatBar = q.k === 'msg';
     if (!document.getElementById('qrCss')) { const s = document.createElement('style'); s.id = 'qrCss'; s.textContent = css; document.head.appendChild(s); }
     bar = document.createElement('div'); bar.className = 'qrB'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Risposta rapida'); bar.dataset.noelcolor = ''; bar.dataset.nosearch = ''; bar.dataset.nocn = '';
     bar.innerHTML = `<div class="qrH"><span><b>${esc(o.title || 'Rispondi')}</b>${esc(o.body || '')}</span><button type="button" data-x aria-label="Chiudi">✕</button></div>
@@ -46,7 +52,8 @@ body:has(>.qrB) :is(#asFab,#fcBtn,.ghBar){visibility:hidden!important}`;
       <p class="qrM" role="status" hidden></p>`;
     bar.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.x != null) return close(); if (b.dataset.s) send(q, b.dataset.s); };
     const f = bar.querySelector('form'); if (f) f.onsubmit = e => { e.preventDefault(); send(q, f.querySelector('input').value); };
-    document.body.appendChild(bar); place(); [400, 1200, 2500, 5000].forEach(t => setTimeout(place, t));
+    document.body.appendChild(bar); place(); if (chat) { mo = new MutationObserver(() => { if (bar && !(bar.classList.contains('qrIn') && bar.isConnected)) place(); }); mo.observe(document.body, { childList: true, subtree: true }); } // la chat si ridisegna: la barra torna al suo posto
+    [400, 1200, 2500, 5000].forEach(t => setTimeout(place, t));
   }
   let busy = false;
   async function check() {
