@@ -80,11 +80,12 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
       <input type="password" name="pw" autocomplete="current-password" placeholder="Password" required style="width:100%;margin:6px 0;padding:12px;border-radius:12px;border:1px solid #cbd5e1;font-size:16px">
       <p class="accQe" role="alert" style="color:#b91c1c;min-height:1em;margin:4px 0"></p>
       <button type="submit" class="btn">Entra</button>
-      <button type="button" class="btn ghost" data-a="more">Prima volta, password dimenticata o nuovo account</button>
+      ${window.RECUPERA ? '<button type="button" class="btn ghost" data-a="lost">Password dimenticata?</button>' : ''}
+      <button type="button" class="btn ghost" data-a="more">${window.RECUPERA ? 'Prima volta o nuovo account' : 'Prima volta, password dimenticata o nuovo account'}</button>
       <button type="button" class="btn ghost" data-a="x">Chiudi</button></form>`;
     const fm = o.querySelector('form'), er = o.querySelector('.accQe'), bt = o.querySelector('[type="submit"]');
     o.onclick = e => { if (e.target === o) return closeSheet(); const a = e.target.closest('[data-a]'); if (!a) return;
-      if (a.dataset.a === 'x') closeSheet(); else { const u = new URL(location.href); if (role) u.searchParams.set('ruolo', role); u.hash = '#messaggi'; location.replace(u.toString()); setTimeout(() => location.reload(), 300); } };
+      if (a.dataset.a === 'x') closeSheet(); else if (a.dataset.a === 'lost') { const em = fm.em.value.trim(); closeSheet(); window.RECUPERA.ask(em); } else { const u = new URL(location.href); if (role) u.searchParams.set('ruolo', role); u.hash = '#messaggi'; location.replace(u.toString()); setTimeout(() => location.reload(), 300); } };
     fm.onsubmit = async e => { e.preventDefault(); const email = fm.em.value.trim(), password = fm.pw.value; if (!email || !password) { er.textContent = 'Scrivi email e password.'; return; }
       bt.disabled = true; bt.textContent = 'Entro…'; er.textContent = '';
       try { const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 15000);

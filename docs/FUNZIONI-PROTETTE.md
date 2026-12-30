@@ -42,6 +42,7 @@ Vale per chiunque modifichi il codice: Claude, Muse, Dave o qualsiasi altro sist
 | Livelli e classifica (gamification), categorie private ai clienti | `gami*.js`, `community` | `gami`, `gami-tel`, `gruppi-visibili` |
 | Vedi come cliente: pulsante nella scheda cliente, vista in sola lettura, bozze nascoste, uscita che torna al coach | `viewas.js`, `coachapp.js` | `viewas` |
 | Accesso con link universale | `chat.js` | `accesso-link` |
+| Password dimenticata (Davide 30/12, r368ac): da Accedi e dalla finestra account, con email o numero di telefono, codice di 6 cifre e nuova password; se il servizio non è collegato il coach riceve un avviso. «Entra con un tocco»: link monouso di 7 giorni creato dal coach in Clienti, si consuma solo toccando Entra | `recupera.js`, `chat.js`, `account.js`, `clientinvite.js`, Edge `accesso`, `accesso-step80.sql` | `recupero-accesso` |
 | Dave: cliente, dettatura, invio bozze, sessione | `assist.js` | `assist-cliente`, `assist-dict`, `assist-invia`, `assist-sessione` |
 | Attività del cliente | `attivita.js` | `attivita` |
 | Attività da file: «Carica da Strava o da file» in Attività legge .fit, .tcx e .gpx (anche .gz) nel telefono, con potenza, battito, velocità, dislivello e grafico; se la stessa attività c'è già da Garmin o scritta a mano la completa, mai doppioni; il coach la vede (Davide 24/12, rulli di Tiziano solo su Strava, r306) | `actfile.js`, `activity.js` clean | `actfile` |

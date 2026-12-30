@@ -10,6 +10,9 @@ const I='/img/novita/';
    Le voci nuove hanno sempre proBoth:1: il professionista vede il lato professionista e il lato cliente, il cliente solo il suo.
    Una voce senza immagini non compare più come pop-up: resta in «Novità precedenti». Controllo: tools/screens/pop-messaggi.js */
 const NEWS=[
+{id:'r368ac',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',h:'Fai entrare un cliente con un tocco',t:'In Clienti tocca «+ Nuovo cliente»: accanto a ogni nome trovi «Entra con un tocco». Crea un link personale senza password, valido 7 giorni e una volta sola. Mandalo solo a quel cliente: chi lo apre entra nel suo profilo.',img:I+'entra-tocco-coach.jpg',alt:'Il link Entra con un tocco accanto al nome di un cliente'},
+ {a:'both',h:'Password dimenticata? La cambi da solo',t:'Nella schermata Accedi tocca «Password dimenticata?» e scrivi email o numero di telefono. Con il codice che ricevi scegli una nuova password. Se l\'invio dei codici non è attivo, il coach riceve un avviso e ti manda lui il link.',img:I+'password-dimenticata.jpg',alt:'La finestra Password dimenticata con il campo per email o telefono'}]},
 {id:'r364nv',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',h:'Il link per prenotare una call lo metti tu',t:'In Agenda, dentro «Prenotazioni online», incolli il link del tuo calendario. Da quel momento i tuoi clienti trovano «Prenota una call» nella chat con te e in Appuntamenti. Se il campo è vuoto il pulsante non compare.',img:I+'prenota-coach.jpg',alt:'Il riquadro Prenotazioni online in Agenda con il campo per il link'},
  {a:'client',h:'Il pasto sta in una schermata',t:'Nel Piano tocchi un pasto e vedi alimenti e grammi, poi «Segna come fatto» o «In parte». Le spiegazioni lunghe restano chiuse finché non le apri.',img:I+'pasto-semplice.jpg',alt:'Il pranzo con gli alimenti, Aggiungi alimento e Segna come fatto'},

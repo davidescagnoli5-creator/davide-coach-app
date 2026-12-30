@@ -24,6 +24,10 @@
 #ciBox .ciGen{border:1.5px dashed var(--blu,#1a73e8);border-radius:12px;padding:10px 12px;margin-top:12px}
 #ciBox .ciGen code{font-weight:700;word-break:break-all}`;
   document.head.appendChild(st);
+  /* Entra con un tocco (Davide 30/12): link monouso, 7 giorni, senza password. Resta solo in memoria: chiusa l'app se ne crea un altro */
+  let taps = {};
+  const tapLink = t => location.origin + '/?entra=' + encodeURIComponent(t);
+  const waTap = (n, t) => `Ciao ${n ? n.split(' ')[0] : ''}, con questo link entri in Meridian con un tocco, senza password. È solo tuo, vale 7 giorni e una volta sola: ${tapLink(t)}`;
   const link = t => (AC().inviteLink ? AC().inviteLink(location.origin, t) : location.origin + '/?primo=' + t);
   const code = () => { const p = dc().prof || {}; return p.code || ''; };
   const genLink = () => (AC().genericLink ? AC().genericLink(location.origin, code()) : location.origin + '/?coach=' + encodeURIComponent(code()) + '&accesso=1');
@@ -107,6 +111,14 @@
     msg = 'Link personale pronto: il cliente lo apre, imposta la sua password ed entra subito nel suo profilo.';
     await load(); keep(); draw();
   }
+  async function tap(id) {
+    busy = true; draw();
+    const r = await dc().sb.rpc('pro_client_tap_link', { p_client: id });
+    busy = false;
+    if (r.error) { msg = AC().errIt ? AC().errIt(r.error.message) : r.error.message; return draw(); }
+    taps[id] = (r.data || {}).token;
+    msg = `Link «Entra con un tocco» pronto per ${(r.data || {}).name || 'il cliente'}: mandalo solo a lui, chi lo apre entra nel suo profilo. Vale 7 giorni e una volta sola.`; draw();
+  }
   async function regenPh(id) {
     busy = true; draw();
     const r = await dc().sb.rpc('pro_placeholder_regen', { p_placeholder: id });
@@ -145,6 +157,9 @@
     } else {
       btns = `<button type="button" class="chip" data-ci="personal:${r.client_id}">Link personale</button>`;
     }
+    if (!isPh && !amOff && r.client_id && r.email) btns += taps[r.client_id]
+      ? `<button type="button" class="chip" data-ci="copytap:${r.client_id}">Copia link con un tocco</button><a class="chip" target="_blank" rel="noopener" href="https://wa.me/${tel(r.phone)}?text=${encodeURIComponent(waTap(r.name, taps[r.client_id]))}">WhatsApp, entra con un tocco</a>`
+      : `<button type="button" class="chip" data-ci="tap:${r.client_id}">Entra con un tocco</button>`;
     return `<div class="ciR"><span>${esc(r.name || r.email)}<small>${esc(r.email || 'email da inserire dal cliente')}${r.signed_in && r.last_seen && nevIds.has(r.client_id) ? ' · ultimo accesso il ' + new Date(r.last_seen).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }) : ''}${r.ended ? ' · abbonamento terminato' : ''}${sent[key] ? ' · mandato il ' + new Date(sent[key]).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }) : ''}</small></span><span class="ciTag">${esc(state)}</span><span class="ciB">${btns}</span></div>`;
   }
   function draw() {
@@ -160,7 +175,7 @@
       ${nev.length && !amOff ? `<div class="ciGen" id="ciNever"><b>${nev.length === 1 ? 'Un cliente attivo da far entrare' : nev.length + ' clienti attivi da far entrare'}</b><p class="note" style="margin:4px 0">Non sono mai entrati o mancano da più di 7 giorni. Ognuno entra dal suo link personale, che vale 60 giorni e una volta sola. Chi lo inoltra cede l'accesso finché non lo usa. ${todo.length ? 'Preparare i link non manda nulla: li mandi tu, uno per uno.' : ''}</p>${todo.length ? `<span class="ciB"><button type="button" class="btn" data-ci="prepall" ${busy ? 'disabled' : ''}>${todo.length === 1 ? 'Prepara il link' : 'Prepara i ' + todo.length + ' link'}</button></span>` : ''}<div class="ciL">${nev.map(rowHtml).join('')}</div></div>` : ''}
       ${amOff ? '<p class="ciMsg">Link per clienti già creati e link generico: funzione in attivazione.</p>' : (code() ? `<div class="ciGen"><b>Link universale per tutti i clienti</b><p class="note" style="margin:4px 0">Un unico link: il cliente scrive nome e cognome, email e password. Chi è nuovo viene creato e collegato a te, chi è già entrato una volta ritrova il suo profilo. Chi hai iscritto tu e non è mai entrato ha bisogno del suo link personale: se prova da qui ti arriva un avviso.</p><code>${esc(genLink())}</code><span class="ciB" style="margin-top:8px"><button type="button" class="chip" data-ci="copygen">Copia link universale</button><a class="chip" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(genMsg())}">WhatsApp</a><a class="chip" href="mailto:?subject=${encodeURIComponent('Il tuo accesso alla app del percorso')}&body=${encodeURIComponent(genMsg())}">Email</a></span></div>` : '')}
       ${rows.length ? `<div class="ciL">${(amOff ? rows : others).map(rowHtml).join('')}</div>
-      <p class="note" style="margin:8px 0 0">${pend.length ? pend.length + ' in attesa di primo accesso. ' : ''}I link personali valgono 60 giorni e una sola volta: rigenerandone uno, il precedente smette di funzionare. Con il link personale il cliente imposta o rigenera la password senza dover ricordare la vecchia.</p>` : ''}`;
+      <p class="note" style="margin:8px 0 0">${pend.length ? pend.length + ' in attesa di primo accesso. ' : ''}I link personali valgono 60 giorni e una sola volta: rigenerandone uno, il precedente smette di funzionare. Con il link personale il cliente imposta o rigenera la password senza dover ricordare la vecchia. «Entra con un tocco» non chiede nessuna password: il cliente apre il link, tocca Entra ed è nel suo profilo.</p>` : ''}`;
     if (box.innerHTML !== html) {
       const keepN = (document.getElementById('ciName') || {}).value || '', keepE = (document.getElementById('ciEmail') || {}).value || '';
       box.innerHTML = html;
@@ -182,7 +197,7 @@
   const mark = k => { sent[k] = Date.now(); keep(); };
   document.addEventListener('click', e => { const s = e.target.closest('#ciBox [data-cisent]'); if (s) { mark(s.dataset.cisent); setTimeout(draw, 600); } });
   let outHook = null;
-  const hookOut = () => { const sb = dc().sb; if (!sb || outHook === sb || !sb.auth || !sb.auth.onAuthStateChange) return; outHook = sb; sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { tokens = {}; sent = {}; rows = null; try { localStorage.removeItem(LSK); } catch (e) {} } }); };
+  const hookOut = () => { const sb = dc().sb; if (!sb || outHook === sb || !sb.auth || !sb.auth.onAuthStateChange) return; outHook = sb; sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { tokens = {}; taps = {}; sent = {}; rows = null; try { localStorage.removeItem(LSK); } catch (e) {} } }); };
   document.addEventListener('click', async e => {
     const b = e.target.closest('#ciBox [data-ci]'); if (!b) return;
     const raw = b.dataset.ci; const i = raw.indexOf(':');
@@ -190,10 +205,11 @@
     if (a === 'create') create();
     else if (a === 'prepall') prepAll();
     else if (a === 'personal') personal(id);
+    else if (a === 'tap') tap(id);
     else if (a === 'regenph') regenPh(id);
     else if (a === 'regen') regen(id);
-    else if (a === 'copy' || a === 'copygen') {
-      const txt = a === 'copygen' ? genLink() : link(tokens[id]);
+    else if (a === 'copy' || a === 'copygen' || a === 'copytap') {
+      const txt = a === 'copygen' ? genLink() : a === 'copytap' ? tapLink(taps[id]) : link(tokens[id]);
       try { await navigator.clipboard.writeText(txt); if (a === 'copy') mark(id); b.textContent = 'Copiato'; setTimeout(draw, 1500); } catch (er) { prompt('Copia il link:', txt); }
     }
   });
