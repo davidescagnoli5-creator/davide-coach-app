@@ -155,3 +155,4 @@ pasto-semplice
 mirko-pasto
 starfit
 novita-2912
+telefono-3012

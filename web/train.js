@@ -33,7 +33,7 @@ st.textContent = `
 #tr .tr-ex{border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;background:var(--bg);max-width:100%;box-sizing:border-box;overflow:hidden}
 #tr .tr-tech{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
 #tr .tr-novid{aspect-ratio:16/9;display:grid;place-items:center;background:var(--ice);border-radius:12px;color:var(--mut);font-weight:700;text-align:center;padding:16px;margin:8px 0;box-sizing:border-box}
-@media(max-width:700px){#tr .tr-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}#tr table.tr-sets input{width:64px;max-width:100%}#tr .tr-ex{padding:12px}}
+@media(max-width:700px){#tr .tr-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}#tr .tr-ex{padding:12px}}
 #tr .tr-ex h3{margin:0 0 2px;font-size:18px}
 #tr .tr-tile.sk{border-style:dashed}
 .trSkT{border-style:dashed!important}
@@ -91,6 +91,10 @@ body.tr-fsx .tabs{display:none!important}
 #tr table.tr-sets{border-collapse:collapse;width:100%;max-width:520px;font-size:15px}
 #tr table.tr-sets td,#tr table.tr-sets th{padding:5px 6px;text-align:left;border-bottom:1px solid var(--line)}
 #tr table.tr-sets input{min-height:40px;padding:6px 8px;font-size:16px;width:90px}
+/* r367 (Tiziano 30/12): sul telefono la tabella sta tutta nello schermo, «Fatta» compresa, anche con i caratteri ingranditi */
+.tr-sets .chk{position:relative}.tr-sets .chk::before{content:"";position:absolute;inset:-11px -10px}
+@media(max-width:700px){#tr table.tr-sets td,#tr table.tr-sets th,.trLg table.tr-sets td,.trLg table.tr-sets th{padding:6px 4px}#tr table.tr-sets th:nth-child(2),#tr table.tr-sets th:nth-child(3),.trLg table.tr-sets th:nth-child(2),.trLg table.tr-sets th:nth-child(3){width:36%;overflow-wrap:anywhere}#tr table.tr-sets input,.trLg table.tr-sets input{width:100%!important;max-width:100%;min-width:0;box-sizing:border-box}.tr-sets .chk{width:32px;height:32px}}
+#tr .trRc{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:10px 0 0;padding:9px 12px;border-radius:12px;background:var(--ice);max-width:520px;box-sizing:border-box}#tr .trRc span{flex:1 1 150px;min-width:0}#tr .trRc.go{outline:2px solid var(--blu)}#tr .trRc.go b{font-variant-numeric:tabular-nums}
 #tr .tr-note{background:var(--ice);border-radius:10px;padding:8px 10px;font-size:14px;margin:6px 0;white-space:pre-wrap}
 #tr .tr-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 #tr .tr-guided{position:relative;display:flex;gap:12px 16px;align-items:center;flex-wrap:wrap;background:var(--bg);border:2px solid var(--blu);border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 8px 24px rgba(0,0,0,.14)}
@@ -1592,15 +1596,21 @@ function effW(w) { // la scheda con i valori della settimana in corso
 }
 /* recupero: conto alla rovescia quando spunti una serie */
 let restI = 0;
+/* r367 (Tiziano 30/12): il recupero si legge sotto le serie, non solo in cima all'esercizio, e il conto alla rovescia scorre anche lì */
+const fmtRest = s => { const n = +s; if (!(n > 0)) return String(s || ''); const m = Math.floor(n / 60), r = Math.round(n % 60); return m ? m + ' min' + (r ? ' ' + r + ' s' : '') : r + ' s'; };
+const restRow = it => it.rest && String(it.rest) !== '0' ? `<div class="trRc" data-rc-rest="${esc(it.rest)}" data-pt-keep><span>Recupero tra le serie: <b data-rct>${esc(fmtRest(it.rest))}</b></span>${+it.rest > 0 ? '<button type="button" class="chip" data-rcgo>⏱ Avvia</button>' : ''}</div>` : '';
+function restIn(r) { box && box.querySelectorAll('.tr-ex:not([hidden]) .trRc').forEach(x => { x.classList.toggle('go', r > 0); const b = x.querySelector('[data-rct]'), t = r > 0 ? Math.floor(r / 60) + ':' + String(r % 60).padStart(2, '0') : fmtRest(x.dataset.rcRest); if (b && b.textContent !== t) b.textContent = t; }); }
 function restT(sec) {
-  clearInterval(restI); let el = document.querySelector('body>.tr-rest'); if (el) el.remove(); if (!(sec > 0)) return;
+  clearInterval(restI); let el = document.querySelector('body>.tr-rest'); if (el) el.remove(); restIn(0); if (!(sec > 0)) return;
   el = document.createElement('div'); el.className = 'tr-rest'; el.setAttribute('role', 'timer'); document.body.appendChild(el);
   const end = Date.now() + sec * 1000;
-  const tick = () => { const r = Math.max(0, Math.round((end - Date.now()) / 1000)); if (!el.isConnected || box.hidden || !openW) { el.remove(); return clearInterval(restI); } el.innerHTML = `<span>Recupero ${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}</span><button type="button" data-rs="15">+15 s</button><button type="button" data-rs="0">Salta</button>`; if (!r) { clearInterval(restI); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} setTimeout(() => el.remove(), 1500); } };
-  el.onclick = e => { const b = e.target.closest('[data-rs]'); if (!b) return; e.stopPropagation(); const a = +b.dataset.rs; if (!a) { clearInterval(restI); el.remove(); } else restT(Math.max(0, Math.round((end - Date.now()) / 1000)) + a); };
+  const tick = () => { const r = Math.max(0, Math.round((end - Date.now()) / 1000)); if (!el.isConnected || box.hidden || !openW) { el.remove(); restIn(0); return clearInterval(restI); } restIn(r); el.innerHTML = `<span>Recupero ${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}</span><button type="button" data-rs="15">+15 s</button><button type="button" data-rs="0">Salta</button>`; if (!r) { clearInterval(restI); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} setTimeout(() => el.remove(), 1500); } };
+  el.onclick = e => { const b = e.target.closest('[data-rs]'); if (!b) return; e.stopPropagation(); const a = +b.dataset.rs; if (!a) { clearInterval(restI); el.remove(); restIn(0); } else restT(Math.max(0, Math.round((end - Date.now()) / 1000)) + a); };
   tick(); restI = setInterval(tick, 500);
 }
 /* apertura di un esercizio (Prossimo, ‹ ›, riquadro): titolo in alto e video subito sotto, che parte da solo muto */
+// tastiera chiusa prima di un avviso: su iPhone altrimenti la finestra può finire fuori schermo
+const kbShut = () => window.KBFIX && KBFIX.close() ? new Promise(r => setTimeout(r, 350)) : null;
 function toEx(k) {
   const ex = box.querySelector(`.tr-ex[data-k="${k}"]`); if (!ex) return scrollTo(0, 0);
   const top = () => Math.max(0, ex.getBoundingClientRect().top + scrollY - 10);
@@ -1671,6 +1681,13 @@ function specHtml(it,ex){const seen=new Set(),labels=new Set(),out=[];const add=
  const tech=String(ex&&ex.notes||'').toLowerCase();
  String(it.note||'').split(/\s*·\s*/).map(x=>x.trim()).filter(Boolean).forEach(seg=>{if(tech.includes(seg.toLowerCase()))return;const m=seg.match(/^([^:]{2,28}):\s*(.+)$/);if(m)add(m[1],m[2],m[2].length>18);else add('Indicazione',seg,seg.length>18)});
  return `<div class="tr-specs" aria-label="Modalità esecutiva prevista">${out.join('')}</div>`}
+/* r367 (Tiziano 30/12): serie spuntata e si resta sullo stesso esercizio: si aggiorna solo quello che cambia. Prima si ridisegnava tutta la scheda,
+   il video ripartiva, la pagina saltava e il campo in cui stava scrivendo spariva. */
+function stepIn(S,w,k){const ex=box.querySelector(`.tr-ex[data-k="${k}"]`),s=S.items[k];if(!ex||!s)return drawSession();
+ const cur=s.sets.findIndex(y=>!y.done);ex.querySelectorAll('table.tr-sets tr').forEach((r,j)=>{if(j)r.classList.toggle('tr-cur',S.guided&&j-1===cur)});
+ const g=box.querySelector('[data-guided-bar]');if(g){const h=document.createElement('div');h.innerHTML=guidedBar(S,w);const a=g.querySelector('small'),b=h.querySelector('small');if(a&&b)a.innerHTML=b.innerHTML}
+ const sk=ex.querySelector('[data-skip]');if(sk){if(cur<0)sk.remove();else sk.textContent=s.sets.some(y=>y.done)?'Salta le serie rimaste':'Salta esercizio'}
+ const rp=box.querySelector('#trReport .tr-report');if(rp&&rp.firstChild&&rp.firstChild.nodeType===3)rp.firstChild.data=rp.firstChild.data.replace(/Serie completate \d+\/\d+/,'Serie completate '+S.items.reduce((a,x)=>a+x.sets.filter(y=>y.done).length,0)+'/'+setsTot(S))}
 function drawSession() {
   if (openW && trEndW === openW.id && box.querySelector('#trReport')) return;
   drSweep(); if (box._wkR !== openW.id || !PROG.selOf('ex' + openW.id)) { box._wkR = openW.id; wkResume(openW); }
@@ -1702,7 +1719,7 @@ function drawSession() {
       ${s.skip ? `<div class="trSkB" role="status" data-pt-keep><span class="grow"><b>⤼ Esercizio saltato.</b> Il coach lo vede nel report.</span><button type="button" class="chip" data-unskip="${k}">↩ Riprendi esercizio</button></div>` : ''}${specHtml(it,ex)}
       ${sg.why && !s.swapped ? `<div class="tr-sug">${esc(sg.why)}</div>` : ''}${correctionHtml(s.ex)}<div data-hx="${s.ex}" data-secs="${isSecs(it.reps)?1:0}">${histBlock(s.ex,isSecs(it.reps))}</div>
       ${(() => { const vid = video(ex); const tech = ex.notes || ''; /* r264: descrizione tecnica CoachPlus esatta (ex.notes); nota prescrizione separata nelle specifiche, mai accodata/duplicata */ const v = (vid || '<div class="tr-novid">▶<br>Video non disponibile per questo esercizio</div>') + `<div class="tr-note tr-tech"><b>Descrizione tecnica</b>\n${esc(tech || 'Descrizione tecnica non ancora inserita per questo esercizio.')}</div>`; const f = foldGet().includes(+s.ex); return `<button type="button" class="tr-fbt" data-fold="${s.ex}" aria-expanded="${!f}">${f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'}</button><div class="tr-fold"${f ? ' hidden' : ''}>${v}</div>`; })()}
-      ${todayHtml(it)}<table class="tr-sets"><tr><th>Serie</th><th>Kg</th><th>${isSecs(it.reps)?'Secondi':'Ripetizioni'}</th><th>Fatta</th></tr>${s.sets.map((x, j) => `<tr${S.guided&&!x.done&&s.sets.findIndex(y=>!y.done)===j?' class="tr-cur"':''}><td>${j + 1}</td><td><input data-i="${k}" data-j="${j}" data-f="load" value="${esc(x.load)}" inputmode="decimal"></td><td><input data-i="${k}" data-j="${j}" data-f="reps" value="${esc(x.reps)}" inputmode="numeric" placeholder="${esc(range(it.reps)[1] || '')}"></td><td><button type="button" class="chk ${x.done ? 'on' : ''}" data-i="${k}" data-j="${j}" data-done aria-label="Serie fatta"></button></td></tr>`).join('')}</table>
+      ${todayHtml(it)}<table class="tr-sets"><tr><th>Serie</th><th>Kg</th><th>${isSecs(it.reps)?'Secondi':'Ripetizioni'}</th><th>Fatta</th></tr>${s.sets.map((x, j) => `<tr${S.guided&&!x.done&&s.sets.findIndex(y=>!y.done)===j?' class="tr-cur"':''}><td>${j + 1}</td><td><input data-i="${k}" data-j="${j}" data-f="load" value="${esc(x.load)}" inputmode="decimal"></td><td><input data-i="${k}" data-j="${j}" data-f="reps" value="${esc(x.reps)}" inputmode="numeric" placeholder="${esc(range(it.reps)[1] || '')}"></td><td><button type="button" class="chk ${x.done ? 'on' : ''}" data-i="${k}" data-j="${j}" data-done aria-label="Serie fatta"></button></td></tr>`).join('')}</table>${restRow(it)}
       <div class="tr-row"><button type="button" class="chip" data-add="${k}">+ Serie</button>${alts.length || s.swapped ? `<select data-swap="${k}" style="max-width:240px;min-height:40px"><option value="">Cambia con alternativa…</option>${s.swapped ? `<option value="${it.ex}">↩ ${esc(orig.name)}</option>` : ''}${alts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}<label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label><button type="button" class="chip" data-th="${s.ex}">💬 Note e risposte${nN ? `<span class="tr-nb" data-note-badge="${s.ex}">${nN}</span>` : ''}</button></div>
       <div data-med="${k}">${medHtml(s.files, k, upsOf(draftKey(w.id), k))}</div>
       <input type="text" data-i="${k}" data-f="note" value="${esc(s.note)}" placeholder="Nota per il coach su questo esercizio (facoltativa)" style="margin-top:8px">
@@ -1732,8 +1749,9 @@ function drawSession() {
     if (t.dataset.ek != null || t.dataset.go != null || t.id === 'trAll') { const k = t.id === 'trAll' ? -1 : +(t.dataset.ek ?? t.dataset.go); const prev = exK; exK = k >= 0 && k < w.items.length ? k : null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0, k: exK })); drawSession(); if (exK == null && prev != null) { const el = box.querySelector(`[data-ek="${prev}"]`); if (el) { el.scrollIntoView({ block: 'center' }); return; } } if (exK != null) return toEx(exK); return scrollTo(0, 0); }
     if (t.id === 'trBack') { PROG.selWk('ex' + w.id, null); box._wkR = 0; openW = null; exK = null; sessionStorage.removeItem('trOpen'); drawClient(); return scrollTo(0, 0); }
     if (t.dataset.fold) { const id = +t.dataset.fold, L = foldGet(), f = !L.includes(id); localStorage.setItem('trFold', JSON.stringify(f ? L.concat(id) : L.filter(x => x !== id))); box.querySelectorAll(`[data-fold="${id}"]`).forEach(b => { b.textContent = f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'; b.setAttribute('aria-expanded', String(!f)); b.nextElementSibling.hidden = f; }); return; }
-    if (t.dataset.done != null) { if (!(await wkGate())) return; const x = S.items[+t.dataset.i].sets[+t.dataset.j]; x.done = !x.done; const wasSk = x.done && S.items[+t.dataset.i].skip; if (wasSk) delete S.items[+t.dataset.i].skip; if (x.done && !x.reps) { const it = w.items[+t.dataset.i]; x.reps = String(range(it.reps)[1] || ''); } saveS(); t.classList.toggle('on', x.done); if (x.done) restT(+w.items[+t.dataset.i].rest || 0); const ri = box.querySelector(`input[data-i="${t.dataset.i}"][data-j="${t.dataset.j}"][data-f="reps"]`); if (ri) ri.value = x.reps; if (wasSk && !S.guided) drawSession();
-      if (S.guided && x.done) { const nx=nextGuided(S,w,+t.dataset.i); setTimeout(()=>{ if(!openW||openW.id!==w.id||trEndW===w.id)return; if(nx&&nx.k!==exK){exK=nx.k;sessionStorage.setItem('trOpen',JSON.stringify({w:w.id,y:0,k:exK}));drawSession();toEx(exK)} else if(!nx){exK=null;drawSession();const r=$('trReport');if(r)r.scrollIntoView({behavior:'smooth'})} else drawSession(); },650); }
+    if (t.dataset.rcgo != null) return restT(+w.items[+t.closest('.tr-ex').dataset.k].rest || 0);
+    if (t.dataset.done != null) { if (window.KBFIX) KBFIX.close(); if (!(await wkGate())) return; const x = S.items[+t.dataset.i].sets[+t.dataset.j]; x.done = !x.done; const wasSk = x.done && S.items[+t.dataset.i].skip; if (wasSk) delete S.items[+t.dataset.i].skip; if (x.done && !x.reps) { const it = w.items[+t.dataset.i]; x.reps = String(range(it.reps)[1] || ''); } saveS(); t.classList.toggle('on', x.done); if (x.done) restT(+w.items[+t.dataset.i].rest || 0); const ri = box.querySelector(`input[data-i="${t.dataset.i}"][data-j="${t.dataset.j}"][data-f="reps"]`); if (ri) ri.value = x.reps; if (wasSk && !S.guided) drawSession();
+      if (S.guided && x.done) { const nx=nextGuided(S,w,+t.dataset.i); setTimeout(()=>{ if(!openW||openW.id!==w.id||trEndW===w.id)return; if(nx&&nx.k!==exK){exK=nx.k;sessionStorage.setItem('trOpen',JSON.stringify({w:w.id,y:0,k:exK}));drawSession();toEx(exK)} else if(!nx){exK=null;drawSession();const r=$('trReport');if(r)r.scrollIntoView({behavior:'smooth'})} else stepIn(S,w,+t.dataset.i); },650); }
       return; }
     if (t.dataset.add != null) { const s = S.items[+t.dataset.add]; const l = s.sets[s.sets.length - 1] || {}; s.sets.push({ load: l.load ?? '', reps: '', done: false }); saveS(); return drawSession(); }
     if (t.dataset.th) { const ex = +t.dataset.th; return thread(me.id, ex); }
@@ -1742,9 +1760,9 @@ function drawSession() {
       if (f && f.note) sb.from('exercise_notes').delete().eq('id', f.note).then(() => {}, () => {}); if (f && f.path) sb.storage.from('files').remove([f.path]).then(() => {}, () => {}); return; }
     if (t.dataset.feelMore != null) { S.note = $('trSN') ? $('trSN').value : S.note; saveS(); return openFeelPicker(S, saveS); }
     if (t.dataset.feel) { S.note = $('trSN') ? $('trSN').value : S.note; toggleFeel(S, t.dataset.feel); saveS(); return drawSession(); }
-    if (t.id === 'trRst') { if (!confirm('Cancellare i dati inseriti per questa scheda?')) return; liveDone(dKey); localStorage.removeItem(dKey); return drawSession(); }
+    if (t.id === 'trRst') { await kbShut(); if (!confirm('Cancellare i dati inseriti per questa scheda?')) return; liveDone(dKey); localStorage.removeItem(dKey); return drawSession(); }
     if (t.id === 'trEnd') {
-      S.note = $('trSN').value; saveS();
+      S.note = $('trSN').value; saveS(); await kbShut();
       const doneSets=S.items.flatMap(x=>x.sets.filter(y=>y.done)), done=doneSets.length;
       if (!done && !confirm('Non hai spuntato nessuna serie. Chiudere lo stesso?')) return;
       let wkN = w._wk; { const c = wkCal(w, wkBegan(S)); if (c != null && c !== wkN && S.wkOk !== wkN) { wkN = await wkAsk(wkN, c, true); if (wkN == null) return; } }

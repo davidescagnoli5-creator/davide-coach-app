@@ -93,7 +93,8 @@
 .ntType{display:inline-block;border-radius:999px;padding:2px 9px;background:var(--ice);color:var(--blu2);font-weight:800;font-size:13px}.ntProg{display:inline-block;border-radius:999px;padding:2px 9px;font-weight:800;font-size:13px;margin-left:6px}.ntProg.verde{background:#dcf5e3;color:#116b32}.ntProg.giallo{background:#fff3bf;color:#7a5b00}.ntProg.arancio{background:#ffe1c2;color:#8a4500}.ntProg.rosso{background:#ffd9d9;color:#9b1111}
 .ntRow .g{flex:1;min-width:0}.ntRow b{display:block;font-size:15px}.ntRow .tx{display:block;margin:2px 0;line-height:1.4}
 .ntRow small{display:block;color:var(--mut);font-size:12px}.ntFrom{font-weight:700}
-@media(max-width:600px){.ntMx td small{display:none}.ntRow{padding:12px}}
+@media(max-width:600px){.ntMx td small{display:none}.ntRow{padding:12px}.ntRow.ntCl{flex-wrap:wrap}.ntRow.ntCl>[data-cli-notif]{flex:1 0 100%!important}.ntRow.ntCl>[data-cli-unread]{margin-left:auto}} /* r367 (Mirko 30/12): «Non letta» sotto, il testo prende tutta la riga */
+.ntRow.ntCl .chip{white-space:nowrap}.ntRow.ntCl b,.ntRow.ntCl span{overflow-wrap:break-word}
 </style>`);
 
   let tab = 'vedere', srv = null, srvT = 0;
@@ -328,7 +329,7 @@
     box.innerHTML = `<h1>Notifiche</h1><div class="note" style="margin:4px 0 10px">${unread ? unread + ' da vedere per te' : 'Nessun altro avviso da vedere'}${Object.keys(by).length ? ' · ' + Object.entries(by).map(([k,n])=>k+' '+n).join(' · ') : ''}</div>
       <div class="roHere"></div>${RO && rows.length ? '<h2 style="font-size:17px;margin:6px 0">Altre notifiche</h2>' : ''}
       ${readRows.length ? `<div class="ntUnread" style="margin:0 0 10px"><button type="button" class="chip" data-cli-unread-all="1">Segna come non lette (${readRows.length})</button></div>` : ''}
-      <div class="ntList">${rows.map(n=>`<div class="ntRow${n.read_at?' rd':''}" style="display:flex;gap:10px;width:100%;text-align:left;align-items:flex-start">
+      <div class="ntList">${rows.map(n=>`<div class="ntRow ntCl${n.read_at?' rd':''}" style="display:flex;gap:10px;width:100%;text-align:left;align-items:flex-start">
         <button type="button" data-cli-notif="${n.id}" style="display:flex;gap:10px;flex:1;min-width:0;text-align:left;align-items:flex-start;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0">
         <span aria-hidden="true">${n.read_at?'○':'🔴'}</span><span style="flex:1;min-width:0"><span class="chip">${esc(LAB[sec(n)]||'Notifica')}</span> <b>${esc(titledCli(n))}</b>${n.body?`<span style="display:block">${esc(n.body)}</span>`:''}<small>${esc(RO ? RO.stamp(n.created_at) : new Date(n.created_at).toLocaleString('it-IT'))}${n.read_at?' · Vista':' · Da vedere'}</small></span><span aria-hidden="true">›</span></button>
         ${n.read_at ? `<button type="button" class="chip" data-cli-unread="${n.id}" title="Segna questa notifica come non letta" style="flex:none">Non letta</button>` : ''}</div>`).join('') || '<p class="note">Nessuna notifica per te.</p>'}</div>`;
