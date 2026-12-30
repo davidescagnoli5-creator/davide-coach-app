@@ -96,6 +96,7 @@ const blk = () => { const d = extra()(), W = d.workouts[0], B = [{ id: 'f', n: '
     ok(await p.locator('[data-nfilter]').count() === 1, w + ' coach: filtro per tipo resta');
     const counts = await seg.allInnerTexts();
     const nums = counts.map(t => +((t.match(/\((\d+)\)/) || [])[1] || 0));
+    await shot(p, w, 'notifiche-coach');
     ok(nums[0] === nums[1] + nums[2] && nums[1] >= 1 && nums[2] >= 1, w + ' coach: conteggi coerenti (tutte = non lette + lette)', counts);
     await seg.nth(1).click(); await p.waitForTimeout(400);
     rows = await p.evaluate(() => [...document.querySelectorAll('.ntList .ntRow')].map(r => r.classList.contains('rd')));
