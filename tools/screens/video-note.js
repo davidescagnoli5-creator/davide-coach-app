@@ -30,7 +30,7 @@ async function run(b, origin, w) {
   S.delay = 3500; await p.setInputFiles('#tr [data-upf="0"]', [vid('serie1.mp4')]); await p.waitForTimeout(500);
   ok(/Carico \d+%/.test(await med(0).innerText()) && /serie1\.mp4/.test(await med(0).innerText()), T + 'il video scelto si vede subito con la percentuale', await med(0).innerText());
   await med(0).evaluate(e => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(150); await p.screenshot({ path: `${OUT}/vn-carico-${w}.png` });
-  await p.fill('#tr input[data-i="0"][data-j="0"][data-f="load"]', '38'); await p.fill('#tr input[data-i="0"][data-f="note"]', 'video tutte le serie');
+  await p.fill('#tr input[data-i="0"][data-j="0"][data-f="load"]', '38'); await p.fill('#tr textarea[data-i="0"][data-f="note"]', 'video tutte le serie');
   await p.click('#tr .tr-ex[data-k="0"] [data-add]'); await p.waitForTimeout(200);
   ok(/serie1\.mp4/.test(await med(0).innerText()), T + 'resta visibile quando la scheda si ridisegna');
   await p.waitForFunction(() => document.querySelector('#tr [data-med="0"] video'), null, { timeout: 15000 });

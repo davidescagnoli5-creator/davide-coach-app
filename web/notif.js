@@ -94,7 +94,8 @@
 .ntRow .g{flex:1;min-width:0}.ntRow b{display:block;font-size:15px}.ntRow .tx{display:block;margin:2px 0;line-height:1.4}
 .ntRow small{display:block;color:var(--mut);font-size:12px}.ntFrom{font-weight:700}
 @media(max-width:600px){.ntMx td small{display:none}.ntRow{padding:12px}.ntRow.ntCl{flex-wrap:wrap}.ntRow.ntCl>[data-cli-notif]{flex:1 0 100%!important}.ntRow.ntCl>[data-cli-unread]{margin-left:auto}} /* r367 (Mirko 30/12): «Non letta» sotto, il testo prende tutta la riga */
-.ntRow.ntCl .chip{white-space:nowrap}.ntRow.ntCl b,.ntRow.ntCl span{overflow-wrap:break-word}
+.ntRow.ntCl .chip{white-space:nowrap}
+.ntReadSeg{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 2px}.ntReadSeg button{flex:1 1 100px;min-height:44px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:inherit;font:inherit;font-weight:700;cursor:pointer;padding:8px 10px}.ntReadSeg button.on{border-color:var(--blu,#1a73e8);background:var(--ice);color:var(--blu2)}.ntReadSeg button:focus-visible{outline:3px solid var(--blu,#1a73e8);outline-offset:2px}.ntReadSeg .n{font-variant-numeric:tabular-nums;opacity:.85}.ntRow.ntCl b,.ntRow.ntCl span{overflow-wrap:break-word}
 </style>`);
 
   let tab = 'vedere', srv = null, srvT = 0;
@@ -132,6 +133,7 @@
     return '';
   }
   let ntFilter = 'all';
+  let ntRead = 'all', cliRead = 'all'; // r369 (Diego 30/12): divisione lette / non lette, coach e cliente
   const fmtDT = d => d ? new Date(d).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
   const shortWk = n => { let t = String(n || 'Allenamento').split(' | ')[0].trim(); const parts = t.split(/\s+·\s+/); if (parts.length > 1) t = parts[parts.length - 1].trim(); return t.length > 52 ? t.slice(0, 51) + '…' : t; };
@@ -192,14 +194,17 @@
     const L = entries();
     const types = [...new Set(L.map(e => e.type))];
     if (ntFilter !== 'all' && !types.includes(ntFilter)) ntFilter = 'all';
-    const rows = L.filter(e => ntFilter === 'all' || e.type === ntFilter);
+    const base = L.filter(e => ntFilter === 'all' || e.type === ntFilter);
+    const nUnread = base.filter(e => e.unread).length, nRead = base.length - nUnread;
+    const rows = base.filter(e => ntRead === 'all' || (ntRead === 'unread') === !!e.unread);
+    const seg = `<div class="ntReadSeg" role="group" aria-label="Dividi le notifiche tra lette e non lette">${[['all','Tutte',base.length],['unread','Non lette',nUnread],['read','Lette',nRead]].map(([k,l,n]) => `<button type="button" data-nread="${k}" class="${ntRead === k ? 'on' : ''}" aria-pressed="${ntRead === k}">${l} <span class="n">(${n})</span></button>`).join('')}</div>`;
     const snap = window.NB && NB.bellSnap ? NB.bellSnap() : { snap: 0, restored: false };
     const canRestore = snap.snap > 0 && !snap.restored;
     const unreadBtn = `<div class="ntUnread" style="margin:0 0 10px"><button type="button" class="chip" data-nunread="1" ${canRestore ? '' : 'disabled aria-disabled="true"'} title="${canRestore ? 'Rimette il numero di prima in blocco' : (snap.restored ? 'Già segnate come non lette' : 'Nessuna notifica da rimettere come non letta')}">Segna come non lette (${snap.restored ? tot : (snap.snap || 0)})</button>${canRestore ? '' : ` <small>${snap.restored ? 'Già segnate come non lette: le nuove si sommano.' : 'Nessuna notifica da rimettere: aprendo Notifiche il numero si azzera e qui resta lo snapshot.'}</small>`}</div>`;
     const html = head() + unreadBtn + `<p class="sub" style="margin:4px 0 0"><b>${tot}</b> ${tot === 1 ? 'notifica principale' : 'notifiche principali'} da vedere · <b>${mn > 99 ? '99+' : mn}</b> mini di oggi (le mini si azzerano aprendo la loro scheda). Aprendo questa sezione il numero si azzera. Tocca una notifica per andare alla sua origine: la voce resta qui, sparisce solo il suo segnalino rosso.</p>
       <div class="ntFlt" data-pt-keep><label><b>Filtro</b> <select data-nfilter aria-label="Filtro notifiche"><option value="all">Tutte le principali</option>${types.map(t => `<option value="${esc(t)}" ${ntFilter === t ? 'selected' : ''}>${esc(t)} (${L.filter(e => e.type === t).length})</option>`).join('')}</select></label>
-      <button type="button" class="chip" data-ntab="badge">Numero rosso · scegli cosa conta</button><button type="button" class="chip" data-ntab="come">Come e quando</button></div>
-      ${rows.length ? `<div class="ntList">${rows.map((e, i) => `<button type="button" class="ntRow${e.unread ? '' : ' rd'}" data-nopen="${i}" aria-label="${esc(e.type)}${e.unread ? ', da vedere' : ', vista'}"><span class="ntDot" aria-hidden="true"></span><span class="ntAv">${esc(initials(e.name))}</span><span class="g"><span class="ntType">${esc(e.type)}</span>${e.prog ? `<span class="ntProg ${e.prog.color}">${e.prog.done}/${e.prog.total} · mancano ${e.prog.remain}</span>` : ''}${e.unread ? '' : ' <small style="display:inline">Vista</small>'}<span class="tx">${esc(e.text)}</span><small>${e.at ? esc(fmtDT(e.at)) + ' · ' : ''}<span class="ntFrom">Da: ${esc(e.from)}</span></small></span>${e.unread && e.n > 1 ? `<span class="ntN">${e.n > 99 ? '99+' : e.n}</span>` : ''}</button>`).join('')}</div>` : '<p class="note">Nessuna notifica principale.</p>'}`;
+      <button type="button" class="chip" data-ntab="badge">Numero rosso · scegli cosa conta</button><button type="button" class="chip" data-ntab="come">Come e quando</button></div>${seg}
+      ${rows.length ? `<div class="ntList">${rows.map((e, i) => `<button type="button" class="ntRow${e.unread ? '' : ' rd'}" data-nopen="${i}" aria-label="${esc(e.type)}${e.unread ? ', da vedere' : ', vista'}"><span class="ntDot" aria-hidden="true"></span><span class="ntAv">${esc(initials(e.name))}</span><span class="g"><span class="ntType">${esc(e.type)}</span>${e.prog ? `<span class="ntProg ${e.prog.color}">${e.prog.done}/${e.prog.total} · mancano ${e.prog.remain}</span>` : ''}${e.unread ? '' : ' <small style="display:inline">Vista</small>'}<span class="tx">${esc(e.text)}</span><small>${e.at ? esc(fmtDT(e.at)) + ' · ' : ''}<span class="ntFrom">Da: ${esc(e.from)}</span></small></span>${e.unread && e.n > 1 ? `<span class="ntN">${e.n > 99 ? '99+' : e.n}</span>` : ''}</button>`).join('')}</div>` : `<p class="note">${ntRead === 'unread' ? 'Nessuna notifica non letta: sei in pari.' : ntRead === 'read' ? 'Nessuna notifica letta in questo filtro.' : 'Nessuna notifica principale.'}</p>`}`;
     box._ntRows = rows;
     if (html === box._ntHtml && box.querySelector('.ntList,.note')) return;
     box._ntHtml = html; box.innerHTML = html;
@@ -326,13 +331,15 @@
     const old = box.querySelector('[data-remocc]'), unread = rows.filter(n => !n.read_at).length;
     const by = {}; rows.filter(n=>!n.read_at).forEach(n=>{const k=LAB[sec(n)]||'Altro';by[k]=(by[k]||0)+1;});
     const readRows = rows.filter(n => n.read_at);
+    const cliRows = rows.filter(n => cliRead === 'all' || (cliRead === 'unread') === !n.read_at);
+    const cliSeg = `<div class="ntReadSeg" role="group" aria-label="Dividi le notifiche tra lette e non lette">${[['all','Tutte',rows.length],['unread','Non lette',unread],['read','Lette',readRows.length]].map(([k,l,n]) => `<button type="button" data-cli-read="${k}" class="${cliRead === k ? 'on' : ''}" aria-pressed="${cliRead === k}">${l} <span class="n">(${n})</span></button>`).join('')}</div>`;
     box.innerHTML = `<h1>Notifiche</h1><div class="note" style="margin:4px 0 10px">${unread ? unread + ' da vedere per te' : 'Nessun altro avviso da vedere'}${Object.keys(by).length ? ' · ' + Object.entries(by).map(([k,n])=>k+' '+n).join(' · ') : ''}</div>
       <div class="roHere"></div>${RO && rows.length ? '<h2 style="font-size:17px;margin:6px 0">Altre notifiche</h2>' : ''}
-      ${readRows.length ? `<div class="ntUnread" style="margin:0 0 10px"><button type="button" class="chip" data-cli-unread-all="1">Segna come non lette (${readRows.length})</button></div>` : ''}
-      <div class="ntList">${rows.map(n=>`<div class="ntRow ntCl${n.read_at?' rd':''}" style="display:flex;gap:10px;width:100%;text-align:left;align-items:flex-start">
+      ${readRows.length ? `<div class="ntUnread" style="margin:0 0 10px"><button type="button" class="chip" data-cli-unread-all="1">Segna come non lette (${readRows.length})</button></div>` : ''}${cliSeg}
+      <div class="ntList">${cliRows.map(n=>`<div class="ntRow ntCl${n.read_at?' rd':''}" style="display:flex;gap:10px;width:100%;text-align:left;align-items:flex-start">
         <button type="button" data-cli-notif="${n.id}" style="display:flex;gap:10px;flex:1;min-width:0;text-align:left;align-items:flex-start;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0">
         <span aria-hidden="true">${n.read_at?'○':'🔴'}</span><span style="flex:1;min-width:0"><span class="chip">${esc(LAB[sec(n)]||'Notifica')}</span> <b>${esc(titledCli(n))}</b>${n.body?`<span style="display:block">${esc(n.body)}</span>`:''}<small>${esc(RO ? RO.stamp(n.created_at) : new Date(n.created_at).toLocaleString('it-IT'))}${n.read_at?' · Vista':' · Da vedere'}</small></span><span aria-hidden="true">›</span></button>
-        ${n.read_at ? `<button type="button" class="chip" data-cli-unread="${n.id}" title="Segna questa notifica come non letta" style="flex:none">Non letta</button>` : ''}</div>`).join('') || '<p class="note">Nessuna notifica per te.</p>'}</div>`;
+        ${n.read_at ? `<button type="button" class="chip" data-cli-unread="${n.id}" title="Segna questa notifica come non letta" style="flex:none">Non letta</button>` : ''}</div>`).join('') || `<p class="note">${cliRead === 'unread' ? 'Nessuna notifica non letta: sei in pari.' : cliRead === 'read' ? 'Nessuna notifica letta.' : 'Nessuna notifica per te.'}</p>`}</div>`;
     const here = box.querySelector('.roHere'); if (RO) { if (old && old.dataset.remocc === me.id) { here.replaceWith(old); RO.refresh(); } else RO.mount(here, me.id, true); }
     const markUnread = async ids => {
       if (!ids.length) return false;
@@ -347,6 +354,7 @@
     };
     box.querySelectorAll('[data-cli-unread]').forEach(b=>b.onclick=async e=>{ e.preventDefault(); e.stopPropagation(); b.disabled = true; await markUnread([+b.dataset.cliUnread]); });
     const allB = box.querySelector('[data-cli-unread-all]'); if (allB) allB.onclick = async () => { allB.disabled = true; await markUnread(readRows.map(n => n.id)); };
+    box.querySelectorAll('[data-cli-read]').forEach(b=>b.onclick=()=>{ cliRead = b.dataset.cliRead; paint(); });
     box.querySelectorAll('[data-cli-notif]').forEach(b=>b.onclick=async()=>{ const n=rows.find(x=>x.id===+b.dataset.cliNotif); if(!n)return;
       if(!n.read_at&&window.NB&&await NB.markRead([n.id])){ n.read_at=new Date().toISOString(); NB.clientNotif=Math.max(0,(NB.clientNotif||1)-1); NB.resync(); }
       const h=String(n.url||'').split('#')[1]; location.hash='#'+(h||'oggi'); });
@@ -363,6 +371,7 @@
     const box = e.target.closest('#cp-notifiche'); if (!box) return;
     const t = e.target.closest('[data-ntab]'); if (t) { tab = t.dataset.ntab; box._ntHtml = ''; return draw(box); }
     if (e.target.closest('[data-nunread]')) { if (window.NB && NB.restoreNotifiche()) toast('Segnate come non lette'); box._ntHtml = ''; return draw(box); }
+    const rd = e.target.closest('[data-nread]'); if (rd) { ntRead = rd.dataset.nread; box._ntHtml = ''; return drawVedere(box); }
     const op = e.target.closest('[data-nopen]');
     if (op) {
       const e2 = (box._ntRows || [])[+op.dataset.nopen]; if (!e2) return;

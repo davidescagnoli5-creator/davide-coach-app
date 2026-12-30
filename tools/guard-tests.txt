@@ -158,3 +158,4 @@ novita-2912
 telefono-3012
 recupero-accesso
 blocchi
+diego-3012
