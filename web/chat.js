@@ -303,6 +303,7 @@ function authView() {
     ${mode === 'up' && upRole === 'pro' ? '<p class="note" style="margin:4px 0 0">Registrazione professionista: crei il tuo studio e ricevi il tuo codice coach da dare ai clienti.</p>' : ''}
     <div class="ch-err" id="chErr" role="alert"></div>
     <button class="btn" style="width:100%" id="chGo">${mode === 'up' ? 'Crea account' : mode === 'first' ? (persInfo && persInfo.mode === 'rigenera' ? 'Rigenera la password e entra' : 'Imposta la password e entra') : mode === 'generic' ? 'Entra' : 'Entra'}</button>
+    ${mode === 'in' && window.RECUPERA ? '<button type="button" class="btn ghost" style="width:100%;margin-top:8px" id="chLost">Password dimenticata?</button>' : ''}
     <p class="note" style="margin:8px 0 0;font-size:12.5px">${mode === 'in' ? '' : 'Serve avere almeno 18 anni. Al primo accesso ti chiediamo i consensi. '}<a href="/privacy.html" target="_blank" rel="noopener">Informativa privacy e termini</a></p>
     </form>`}</div>`;
   if (mode === 'first' && firstTok && !persTried) {
@@ -325,6 +326,7 @@ function authView() {
   root.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { if ($('chE')) keepEmail = $('chE').value.trim() || keepEmail; mode = b.dataset.m; authView(); });
   root.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { upRole = b.dataset.r; authView(); });
   if (!$('chF')) return;
+  if ($('chLost')) $('chLost').onclick = () => window.RECUPERA.ask($('chE').value.trim()); // recupero via email o telefono (recupera.js, Davide 30/12)
   $('chF').onsubmit = async e => {
     e.preventDefault(); const err = $('chErr'); err.textContent = ''; $('chGo').disabled = true;
     const email = $('chE').value.trim(), password = $('chP').value;
