@@ -31,7 +31,9 @@
     return 0;
   }
   const sameKind = (a, b) => a.tagName === b.tagName && (a.classList[0] || '') === (b.classList[0] || '');
-  const sibsOf = el => el.parentElement ? [...el.parentElement.children].filter(c => sameKind(c, el) && !c.hidden) : [];
+  // esercizi dentro i blocchi (blocchi.js): l'elenco è uno solo, anche se ogni blocco ha il suo contenitore
+  const inBlk = el => { if (!el.matches('.trAcc')) return null; const cu = custom(el); return cu && cu.host.querySelector('.blkS') ? cu.host : null; };
+  const sibsOf = el => inBlk(el) ? [...inBlk(el).querySelectorAll('.trAcc')] : el.parentElement ? [...el.parentElement.children].filter(c => sameKind(c, el) && !c.hidden) : [];
   const movesIn = el => [...el.querySelectorAll('button')].filter(b => dirOf(b));
   // il blocco a cui appartiene un pulsante: il primo antenato che ha fratelli dello stesso tipo
   function ownerOf(b) {
@@ -42,13 +44,14 @@
   }
   const ownMoves = el => movesIn(el).filter(b => ownerOf(b) === el);
   // elenchi a fisarmonica (frecce visibili solo a blocco aperto): l'editor espone _roMove(chiave, da, a) sul suo contenitore
-  const KINDS = [['.plM', 'meal'], ['.plSw', 'supp'], ['.trAcc', 'ex']];
+  const KINDS = [['.plM', 'meal'], ['.plSw', 'supp'], ['.trAcc', 'ex'], ['.blkS', 'blk']];
   const custom = el => { const k = KINDS.find(x => el.matches(x[0])); if (!k) return null; for (let h = el.parentElement; h; h = h.parentElement) if (typeof h._roMove === 'function') return { host: h, key: k[1] }; return null; };
   // blocco riordinabile sotto il punto premuto (il più interno)
   function blockAt(t) {
     for (let el = t && t.nodeType === 1 ? t : t && t.parentElement; el && el !== document.body; el = el.parentElement) {
       if (!el.parentElement) break;
-      if (custom(el) && sibsOf(el).length >= 2) return el;
+      if (el.matches('.blkS') && !t.closest('.blkH')) continue; // un blocco si trascina solo dall'intestazione
+      if (custom(el) && (sibsOf(el).length >= 2 || inBlk(el))) return el;
       const s = sibsOf(el); if (s.length < 2 || !s.includes(el)) continue;
       if (s.some(x => ownMoves(x).length)) return el;
     }
@@ -70,9 +73,9 @@
   }
   const depth = (b, root) => { let n = 0; for (let e = b; e && e !== root; e = e.parentElement) n++; return n; };
 
-  async function move(block, to) {
+  async function move(block, to, y) {
     const cu = custom(block);
-    if (cu) { const from = sibsOf(block).indexOf(block); if (from < 0) return false; if (from === to) return true; return cu.host._roMove(cu.key, from, to) !== false; }
+    if (cu) { const from = sibsOf(block).indexOf(block); if (from < 0) return false; if (from === to && (y == null || !inBlk(block))) return true; return cu.host._roMove(cu.key, from, to, y) !== false; }
     const listPath = pathOf(block.parentElement), proto = block;
     let blocks = sibsOf(block), cur = blocks.indexOf(block);
     if (cur < 0 || to === cur) return true;
@@ -112,8 +115,9 @@
   function arm() {
     if (!G) return;
     const { blk } = G; blk.classList.remove('roArm');
-    const s = sibsOf(blk); if (s.length < 2) return cancel();
-    G.on = true; G.sibs = s; G.from = s.indexOf(blk); G.to = G.from; G.sc = scroller(blk); G.sy0 = G.sc ? G.sc.scrollTop : scrollY;
+    const s = sibsOf(blk); if (s.length < 2 && !inBlk(blk)) return cancel();
+    if (blk.matches('.blkS')) { G.fold = custom(blk).host; G.fold.classList.add('blkDrag'); const r = blk.getBoundingClientRect(); G.y0 = r.top + r.height / 2; } // blocchi chiusi mentre se ne sposta uno
+    G.on = true; G.sibs = s; G.host = (custom(blk) || {}).host; G.from = s.indexOf(blk); G.to = G.from; G.sc = scroller(blk); G.sy0 = G.sc ? G.sc.scrollTop : scrollY;
     const a = document.activeElement; if (a && blk.contains(a) && a.blur) a.blur();
     try { getSelection().removeAllRanges(); } catch (er) {}
     document.documentElement.classList.add('roOn'); blk.classList.add('roLift');
@@ -130,8 +134,11 @@
     const others = sibs.filter(x => x !== blk);
     let idx = 0; others.forEach(o => { const r = o.getBoundingClientRect(); if (y > r.top + r.height / 2) idx++; });
     G.to = idx;
-    const ref = others[idx] || others[idx - 1], r = ref.getBoundingClientRect(), pr = blk.parentElement.getBoundingClientRect();
-    const top = others[idx] ? r.top - 4 : r.bottom + 1;
+    const sec = inBlk(blk) && window.BLK && BLK.secAt(G.host, y), near = [others[idx], others[idx - 1]].filter(Boolean);
+    if (G.into && G.into !== sec) { G.into.classList.remove('roInto'); G.into = null; } if (sec) { sec.classList.add('roInto'); G.into = sec; }
+    let ref = (sec && near.find(x => sec.contains(x))) || others[idx] || others[idx - 1]; if (!ref || (sec && !sec.contains(ref))) { G.line.style.display = 'none'; return; }
+    const r = ref.getBoundingClientRect(), pr = ref.parentElement.getBoundingClientRect();
+    const top = ref === others[idx] ? r.top - 4 : r.bottom + 1;
     Object.assign(G.line.style, { top: top + 'px', left: Math.max(0, pr.left) + 'px', width: Math.min(innerWidth, pr.width) + 'px', display: idx === G.from ? 'none' : 'block' });
   }
   function auto() {
@@ -150,15 +157,16 @@
   async function up(e) {
     if (!G || (e && e.pointerId !== G.id)) return;
     if (!G.on) return cancel();
-    const { blk, from, to } = G; cleanup();
+    const { blk, from, to, y } = G; cleanup();
     swallow();
-    if (to === from) return;
-    const ok = await move(blk, to);
+    if (to === from && !inBlk(blk)) return;
+    const ok = await move(blk, to, inBlk(blk) ? y : undefined);
     if (!ok) { const t = document.getElementById('toast'); if (t) { t.textContent = 'Spostamento non completato: usa le frecce'; t.hidden = false; clearTimeout(t._ro); t._ro = setTimeout(() => t.hidden = true, 3000); } }
   }
   function cleanup() {
     if (!G) return; clearTimeout(G.t); cancelAnimationFrame(G.raf);
     G.blk.classList.remove('roArm', 'roLift'); G.blk.style.removeProperty('--roY');
+    if (G.into) G.into.classList.remove('roInto'); if (G.fold) G.fold.classList.remove('blkDrag');
     if (G.line) G.line.remove(); document.documentElement.classList.remove('roOn'); G = null;
   }
   function cancel() { cleanup(); }

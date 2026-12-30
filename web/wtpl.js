@@ -19,11 +19,11 @@
     return '';
   }
   const itemsOf = t => t.kind === 'workout' ? ((t.data || {}).items || []) : ((t.data || {}).workouts || []).flatMap(w => w.items || []);
-  const desc = t => { const d = t.data || {}; return t.kind === 'program' ? `Programma · ${d.weeks || 1} settimane · ${(d.workouts || []).length} sedute${t.level ? ' · ' + esc(t.level) : ''}` : `Workout · ${(d.items || []).length} esercizi${t.level ? ' · ' + esc(t.level) : ''}`; };
-  const exList = items => (items || []).map((i, k) => `<li>${k + 1}. ${esc(EXN[i.ex] || 'Esercizio')} <small>${esc(i.sets)}×${esc(i.reps)}${i.rest ? ' · rec. ' + esc(i.rest) + '"' : ''}${i.rir ? ' · RIR ' + esc(i.rir) : ''}${i.note ? ' · ' + esc(i.note) : ''}</small></li>`).join('');
+  const desc = t => { const d = t.data || {}; return t.kind === 'program' ? `Programma · ${d.weeks || 1} settimane · ${(d.workouts || []).length} sedute${t.level ? ' · ' + esc(t.level) : ''}` : `${d.block ? 'Blocco' : 'Workout'} · ${(d.items || []).length} ${(d.items || []).length === 1 ? 'esercizio' : 'esercizi'}${t.level ? ' · ' + esc(t.level) : ''}`; };
+  const exList = (items, H = window.BLK ? BLK.heads(items) : []) => (items || []).map((i, k) => `${H[k] && H[k].b ? `<li style="list-style:none;margin:8px 0 2px -18px"><b>${esc(H[k].b.n)}</b> <small>${BLK.nEx(H[k].n)}</small></li>` : ''}<li>${k + 1}. ${esc(EXN[i.ex] || 'Esercizio')} <small>${esc(i.sets)}×${esc(i.reps)}${i.rest ? ' · rec. ' + esc(i.rest) + '"' : ''}${i.rir ? ' · RIR ' + esc(i.rir) : ''}${i.note ? ' · ' + esc(i.note) : ''}</small></li>`).join('');
   function detail(t) {
     const d = t.data || {};
-    if (t.kind === 'workout') return `<ol class="wtL">${exList(d.items)}</ol>`;
+    if (t.kind === 'workout') return `${d.block && d.block.d ? `<p class="note" style="white-space:pre-wrap">${esc(d.block.d)}</p>` : ''}<ol class="wtL">${exList(d.items)}</ol>`;
     return (d.note ? `<p class="note" style="white-space:pre-wrap">${esc(d.note)}</p>` : '') + (d.workouts || []).map(w => `<p style="margin:8px 0 2px"><b>${esc(w.name)}</b></p><ol class="wtL">${exList(w.items)}</ol>`).join('');
   }
 
@@ -31,12 +31,12 @@
     box.innerHTML = '<p class="note">Carico i modelli…</p>';
     const err = await load();
     if (T === null) { box.innerHTML = `<p class="note" style="color:var(--tx-err,#c62828)">Modelli di allenamento non ancora attivi (manca l'aggiornamento del database step 17b). ${esc(err)}</p>`; return; }
-    let list = T.filter(t => kind === 'all' || t.kind === kind);
+    let list = T.filter(t => kind === 'all' || (kind === 'block' ? !!(t.data || {}).block : t.kind === kind && !(t.data || {}).block));
     if (qy.trim()) list = window.SMART ? SMART.filter(list, qy, t => [t.name, t.folder, t.level, ((t.data || {}).workouts || []).map(w => w.name).join(' '), itemsOf(t).map(i => EXN[i.ex] || '').join(' ')].join(' '), t => t.name) : list.filter(t => t.name.toLowerCase().includes(qy.toLowerCase()));
     const folders = [...new Set(list.map(t => t.folder || ''))];
     box.innerHTML = `<style>.wtL{margin:4px 0 8px;padding-left:18px}.wtL li{margin:2px 0;font-size:14px}.wtL small{color:var(--tx-mut,#5b6472)}</style>
       <div class="cpRow"><input id="wtQ" type="search" placeholder="Cerca un modello o un esercizio" value="${esc(qy)}" style="flex:1;min-width:200px">
-        <select id="wtK" style="max-width:200px"><option value="all">Tutti</option><option value="program" ${kind === 'program' ? 'selected' : ''}>Programmi</option><option value="workout" ${kind === 'workout' ? 'selected' : ''}>Workout</option></select></div>
+        <select id="wtK" style="max-width:200px"><option value="all">Tutti</option><option value="program" ${kind === 'program' ? 'selected' : ''}>Programmi</option><option value="workout" ${kind === 'workout' ? 'selected' : ''}>Workout</option>${T.some(t => (t.data || {}).block) || kind === 'block' ? `<option value="block" ${kind === 'block' ? 'selected' : ''}>Blocchi</option>` : ''}</select></div>
       <div class="cpRow"><button class="btn" data-w="from">+ Salva la scheda di un cliente come modello</button></div>
       ${folders.map(f => `<h2 style="font-size:16px;margin:14px 0 6px">${f ? '📁 ' + esc(f) : 'Senza cartella'}</h2><div class="cpL">${list.filter(t => (t.folder || '') === f).map(t => `<div class="cpI" style="flex-wrap:wrap"><div class="g"><b>${esc(t.name)}</b><small>${desc(t)}</small></div><div class="ac">
         <button class="btn" data-w="use:${t.id}">Assegna</button><button class="chip" data-w="see:${t.id}">${open === t.id ? 'Chiudi' : 'Vedi'}</button><button class="chip" data-w="del:${t.id}">Elimina</button></div>
