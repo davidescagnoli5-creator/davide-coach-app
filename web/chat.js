@@ -944,8 +944,17 @@ async function signedOk(p) { // firma e verifica che l'oggetto esista davvero (u
   try { const r = await fetch(u, { headers: { Range: 'bytes=0-0' } }); if ((r.status === 200 || r.status === 206) && /\.supabase\.co$/.test(new URL(r.url).hostname)) return u; if (r.status === 404 || r.status === 400) return null; return u; /* AX r43: probe inconcludente (rete/416): lascia provare al player, l'handler error ritenta */ } catch (e) { return u; }
   return null;
 }
-async function blobOk(p) { // download autenticato: il blob URL è sempre riproducibile e non dipende dall'host
-  try { const dl = await sb.storage.from('voice').download(p); if (!dl.error && dl.data && dl.data.size > 0) { /* AX r43: MIME esplicito dall'estensione: alcuni browser rifiutano blob audio senza tipo */ const ext = (p.split('.').pop() || '').toLowerCase(); const mime = ext === 'm4a' || ext === 'mp4' || ext === 'aac' ? 'audio/mp4' : ext === 'ogg' ? 'audio/ogg' : ext === 'wav' ? 'audio/wav' : 'audio/webm'; return URL.createObjectURL(new Blob([dl.data], { type: mime })); } } catch (e) {}
+async function blobOk(p) { // download autenticato: MIME dai byte reali (magic bytes), poi dal Content-Type, mai dedotto solo dall'estensione (r372: vocale Andrea non riproducibile)
+  try { const dl = await sb.storage.from('voice').download(p); if (!dl.error && dl.data && dl.data.size > 0) { const head = new Uint8Array(await dl.data.slice(0, 16).arrayBuffer()); const ascii = String.fromCharCode(...head);
+    let mime = '';
+    if (head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) mime = 'audio/webm';
+    else if (ascii.slice(4, 8) === 'ftyp') mime = 'audio/mp4';
+    else if (ascii.slice(0, 4) === 'OggS') mime = 'audio/ogg';
+    else if (ascii.slice(0, 4) === 'RIFF') mime = 'audio/wav';
+    else if (ascii.slice(0, 3) === 'ID3' || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0)) mime = 'audio/mpeg';
+    if (!mime && dl.data.type && dl.data.type.startsWith('audio/')) mime = dl.data.type.split(';')[0];
+    if (!mime) { const ext = (p.split('.').pop() || '').toLowerCase(); mime = ext === 'm4a' || ext === 'mp4' || ext === 'aac' ? 'audio/mp4' : ext === 'ogg' ? 'audio/ogg' : ext === 'wav' ? 'audio/wav' : ext === 'mp3' ? 'audio/mpeg' : 'audio/webm'; }
+    return URL.createObjectURL(new Blob([dl.data], { type: mime })); } } catch (e) {}
   return null;
 }
 async function resolveAudio(m, force) {

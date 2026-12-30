@@ -41,7 +41,7 @@
     collaboratori: 'team staff organigramma assistenti dipendenti',
     idee: 'segnalazioni bug proposte suggerimenti feedback problemi',
     owner: 'area owner proprietario admin utenti fatturazione incassi professionisti attivazioni listino',
-    dispositivi: 'wearable oura whoop garmin apple watch bilancia withings polar fitbit smartwatch anello collega starfit startfit runstar',
+    dispositivi: 'wearable oura whoop garmin apple watch bilancia withings polar fitbit smartwatch anello collega starfit startfit runstar fitdays fit days',
     checkin: 'check in controllo settimanale foto progressi resoconto',
     progressi: 'statistiche grafici peso misure andamento risultati composizione corporea',
     nutrizione: 'dieta pasti alimentazione diario alimentare ricette spesa lista della spesa cibo',
@@ -50,6 +50,7 @@
   };
   // sottosezioni: [chiave, etichetta, sinonimi, testo da cercare nella pagina, ruolo 'p' coach / 'c' cliente / '' tutti]
   const SUB = [
+    ['dispositivi', 'Bilancia FitDays', 'fitdays fit days bilancia impedenziometrica pesata peso collega health connect apple salute', '', '', '#dev-fitdays'],
     ['dispositivi', 'Bilancia Starfit', 'starfit startfit star fit runstar bilancia impedenziometrica pesata peso collega health connect apple salute', '', '', '#dev-starfit'],
     ['vetrina', 'Recensioni', 'recensioni google stelle opinioni valutazioni', 'Recensioni', 'p'],
     ['vetrina', 'Risultati dei clienti', 'prima dopo trasformazioni testimonianze', 'Risultati dei clienti', 'p'],
