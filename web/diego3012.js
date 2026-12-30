@@ -1,4 +1,4 @@
-/* r369 (segnalazioni Diego Fumagalli 30/12/2026):
+/* r371 (segnalazioni di Diego, 30/12/2026):
    1) campo note dell'allenamento più grande: la nota del singolo esercizio era un
       input a riga singola, si perdeva il punto della frase. Diventa una textarea
       alta, che cresce col testo (fino a un massimo, poi scorre dentro), con il
@@ -53,11 +53,15 @@ textarea.dgNote::selection{background:color-mix(in srgb,var(--blu,#1a73e8) 35%,t
   }
 
   // etichetta superserie dal testo già a schermo (specifiche / nota prescrizione)
+  // null = nessuna superserie, '' = superserie senza lettera. «A1»/«A2» sono la stessa superserie A; «Superserie con panca» non ha lettera
   const labelOf = text => {
-    const m = String(text || '').match(/superserie\s*[:·-]?\s*([A-Za-z0-9]{1,3})?\b/i);
-    if (!m) return null;
-    return (m[1] || '').toUpperCase();
+    const s = String(text || ''), m = s.match(/(^|[^\p{L}])superserie(?!\p{L})\s*[:·-]?\s*/iu);
+    if (!m || /\b(senza|no|non in)\s*$/i.test(s.slice(0, m.index + m[1].length))) return null;
+    const l = s.slice(m.index + m[0].length).match(/^(?:([A-Z])\d?|(\d))(?![\p{L}\d]|\s*[x×])/u);
+    return l ? l[1] || l[2] : '';
   };
+  // si legge un testo alla volta: unendo i riquadri «Superserie A» e «90 s» diventerebbe «A90»
+  const labelIn = el => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) { if (n.parentElement.closest('.dgSuperTag,.dgSuperBar')) continue; const l = labelOf(n.data); if (l !== null) return l; } return null; };
 
   function supers(root) {
     // --- sessione cliente: schede .tr-ex[data-k] + riquadri .tr-tile[data-ek] ---
@@ -65,17 +69,17 @@ textarea.dgNote::selection{background:color-mix(in srgb,var(--blu,#1a73e8) 35%,t
     if (cards.length) {
       const info = cards.map(c => {
         const specs = c.querySelector('.tr-specs');
-        const lab = specs ? labelOf(specs.textContent) : null;
+        const lab = specs ? labelIn(specs) : null;
         const h = c.querySelector('h3');
-        return { c, k: +c.dataset.k, lab, name: h ? h.textContent.replace(/^\s*\d+\.\s*/, '').replace(/\s*alternativa\s*$/, '').trim() : '' };
+        return { c, k: +c.dataset.k, lab, bk: c.dataset.bk || '', name: h ? h.textContent.replace(/^\s*\d+\.\s*/, '').replace(/\s*alternativa\s*$/, '').trim() : '' };
       });
       // gruppi di consecutivi con la stessa etichetta (etichetta vuota = solo «Superserie»: conta solo se consecutiva)
       const groups = [];
       info.forEach((x, i) => {
         if (x.lab === null) return;
         const prev = groups[groups.length - 1];
-        if (prev && prev.lab === x.lab && prev.items[prev.items.length - 1].k === x.k - 1) prev.items.push(x);
-        else groups.push({ lab: x.lab, items: [x] });
+        if (prev && prev.lab === x.lab && prev.bk === x.bk && prev.items[prev.items.length - 1].k === x.k - 1) prev.items.push(x);
+        else groups.push({ lab: x.lab, bk: x.bk, items: [x] });
       });
       groups.forEach(g => {
         const tag = 'Superserie' + (g.lab ? ' ' + g.lab : '');
@@ -104,7 +108,7 @@ textarea.dgNote::selection{background:color-mix(in srgb,var(--blu,#1a73e8) 35%,t
     // --- coach: righe scheda/programma con l'indicazione nel testo ---
     root.querySelectorAll('.trAcc, .pgvR').forEach(row => {
       if (row.dataset.dgSuper) return;
-      const lab = labelOf(row.textContent);
+      const lab = labelIn(row);
       if (lab === null) return;
       row.dataset.dgSuper = '1'; row.classList.add('dgSuper');
       const host = row.querySelector('.trNm, .nm, .trAh .g, div') || row;

@@ -560,7 +560,7 @@
         sb.from('workouts').select('id,name,note,weeks,start_date,items,pos,archived,cycle').eq('client_id', pc.id).eq('pro_id', me.id).order('pos').order('created_at'),
         sb.from('meal_plans').select('plan').eq('client_id', pc.id).maybeSingle(), sb.from('supp_plans').select('plan').eq('client_id', pc.id).maybeSingle()]).catch(() => [{}, {}, {}]);
       const EX = await exLib();
-      const wk = (w.data || []).filter(x => !x.archived).map(x => ({ key: 'w' + x.id, client: keyOf(pc.id), name: x.name, note: x.note || '', weeks: x.weeks || 1, start_date: x.start_date, items: (x.items || []).map(i => { const o = { name: exName(EX, i.ex) || 'esercizio ' + i.ex, ex: i.ex }; if (i.exw && Object.keys(i.exw).length) o.diverso_nei_microcicli = Object.fromEntries(Object.entries(i.exw).map(([k, v]) => ['micro ' + (+k + 1), exName(EX, v) || 'esercizio ' + v])); ['sets', 'reps', 'rest', 'load', 'rpe', 'pct', 'note'].forEach(k => { if (i[k] !== '' && i[k] != null) o[k] = i[k]; }); if (Array.isArray(i.weeks)) o.weeks = i.weeks.map(z => { const y = {}; ['sets', 'reps', 'load', 'rpe', 'pct', 'rest', 'deload', 'note'].forEach(k => { if (z[k] !== '' && z[k] != null && z[k] !== false) y[k] = z[k]; }); return y; }); return o; }) }));
+      const wk = (w.data || []).filter(x => !x.archived).map(x => ({ key: 'w' + x.id, client: keyOf(pc.id), name: x.name, note: x.note || '', weeks: x.weeks || 1, start_date: x.start_date, items: (x.items || []).map(i => { const o = { name: exName(EX, i.ex) || 'esercizio ' + i.ex, ex: i.ex }; if (window.BLK && BLK.has(x.items)) o.block = (i.blk && i.blk.n) || ''; if (i.exw && Object.keys(i.exw).length) o.diverso_nei_microcicli = Object.fromEntries(Object.entries(i.exw).map(([k, v]) => ['micro ' + (+k + 1), exName(EX, v) || 'esercizio ' + v])); ['sets', 'reps', 'rest', 'load', 'rpe', 'pct', 'note'].forEach(k => { if (i[k] !== '' && i[k] != null) o[k] = i[k]; }); if (Array.isArray(i.weeks)) o.weeks = i.weeks.map(z => { const y = {}; ['sets', 'reps', 'load', 'rpe', 'pct', 'rest', 'deload', 'note'].forEach(k => { if (z[k] !== '' && z[k] != null && z[k] !== false) y[k] = z[k]; }); return y; }); return o; }) }));
       // MAPPA (Davide 19/12, "Fermato: record c10 non trovato"): la mappa entrava in DATI solo con la schermata Mappe aperta,
       // così Dave inventava una key. Ora la carica anche quando la richiesta parla di mappa/roadmap/fasi, prima del resto.
       const lastAsk = String((t.msgs.filter(m => m.r === 'u').slice(-1)[0] || {}).x || '');
@@ -871,6 +871,7 @@
         it.weeks = wk; } else it.weeks = null;
       out.push(it);
     }
+    if (window.BLK && (list || []).some(v => v && 'block' in v)) BLK.named(out, list.map(v => String(v.block || '')));
     return out;
   }
   /* ---- record tolleranti e mappe (19/12): una key sbagliata non deve fermare Dave ---- */

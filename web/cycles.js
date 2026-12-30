@@ -454,7 +454,7 @@
       paint(); bx.querySelector('#imQ').oninput = e => { qy = e.target.value; paint(); };
       const mo = new MutationObserver(() => { if (!o.isConnected) { mo.disconnect(); res(null); } }); mo.observe(document.body, { childList: true });
       bx.addEventListener('click', e => { const md = e.target.closest('[data-md]'); if (md) { mode = md.dataset.md; bx.querySelectorAll('[data-md]').forEach(b => b.classList.toggle('on', b === md)); return paint(); }
-        const b = e.target.closest('[data-im]'); if (!b) return; const r = rows().find(x => x.id === b.dataset.im); if (!r) return; mo.disconnect(); o.remove(); res(r.items.map(it => prep(it, weeks))); });
+        const b = e.target.closest('[data-im]'); if (!b) return; const r = rows().find(x => x.id === b.dataset.im); if (!r) return; mo.disconnect(); o.remove(); const L = r.items.map(it => prep(it, weeks)); if (window.BLK) { if (mode === 'ex') L.forEach(BLK.strip); else return res(BLK.fresh(L)); } res(L); });
     });
   }
 
