@@ -22,7 +22,7 @@
   css.textContent = `.ptSw{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;grid-column:1/-1}.ptHost{grid-column:1/-1;min-width:0}
 .ptSw button,.ptSeg button,.ptRg button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:999px;min-height:38px;padding:5px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .ptSw button.on,.ptSeg button.on,.ptRg button.on{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}
-.ptOpen{float:right;margin:0 0 4px 8px;border:1.5px solid var(--blu);background:var(--bg);color:var(--blu);border-radius:999px;min-height:36px;padding:4px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}.pt{min-width:0}.ptBar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px}.ptBar select{flex:1 1 240px;min-width:0;max-width:520px;min-height:42px;font-size:16px;text-overflow:ellipsis}
+.ptBk{display:inline-block;margin:0 0 5px;padding:3px 9px;border-left:3px solid var(--blu);border-radius:3px 9px 9px 3px;background:var(--ice,#eef5ff);font-size:12.5px;font-weight:700}.ptOpen{float:right;margin:0 0 4px 8px;border:1.5px solid var(--blu);background:var(--bg);color:var(--blu);border-radius:999px;min-height:36px;padding:4px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}.pt{min-width:0}.ptBar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px}.ptBar select{flex:1 1 240px;min-width:0;max-width:520px;min-height:42px;font-size:16px;text-overflow:ellipsis}
 .ptSeg{display:flex;gap:6px;flex-wrap:wrap}.ptRg{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:thin}.ptRg button{flex:none;min-height:36px;padding:4px 12px;font-size:13px}
 .ptT{margin:0 0 2px;font-size:17px;line-height:1.3;overflow-wrap:anywhere}.ptS{margin:0 0 10px;font-size:13.5px;color:var(--mut,#666)}
 .ptW{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:14px;background:var(--bg);margin:0 0 12px;max-width:100%}
@@ -112,6 +112,7 @@
   const big = x => [x.sets, x.reps].filter(has).map(it).join(' × ') || '–';
   const sub = (x, rest) => [has(x.pct) && it(x.pct) + '% 1RM', has(x.load) && it(x.load) + (isNaN(+String(x.load).replace(',', '.')) ? '' : ' kg'), has(x.rpe) && 'RPE ' + it(x.rpe), has(x.rir) && 'RIR ' + it(x.rir), has(x.tut) && 'TUT ' + x.tut, has(x.time) && 'tempo ' + x.time, has(x.dist) && 'dist. ' + x.dist, has(x.hr) && 'FC ' + x.hr, has(x.vel) && 'vel. ' + x.vel, rest && has(x.rest) && 'rec. ' + x.rest + (isNaN(+x.rest) ? '' : ' s')].filter(Boolean);
   function wkTable(x, g, S) {
+    const H = new Map(), hd = w => { if (!H.has(w)) H.set(w, window.BLK ? BLK.heads(w.items) : []); return H.get(w); }; // blocchi con nome
     const n = g.weeks, now = wkNow(x), nm = id => g.EX.get(+id) || 'Esercizio', sn = w => window.PNAME ? PNAME.sess(w, g.W) : w.name, lt = j => String.fromCharCode(65 + j % 26);
     const on = (w, k) => CYC.gOn(g, w, k), lk = (w, k) => CYC.gLk ? CYC.gLk(g, w, k) : k, exAt = (w, i, k) => window.EXSWAP && w.weeks > 1 ? EXSWAP.at(i, k) : +i.ex;
     const de = k => { const m = g.cyc && g.cyc.micro && g.cyc.micro[k]; return m ? !!m.deload : g.W.some(w => on(w, k) && (w.items || []).some(i => i.weeks && i.weeks[lk(w, k)] && i.weeks[lk(w, k)].deload)); };
@@ -122,7 +123,7 @@
       const bar = ranges(n, S, now, 'Sett.'), K = ks(n, S);
       const body = W.map(w => { const j = g.W.indexOf(w), k = K.filter(q => on(w, q)); if (!k.length) return '';
         return `<tr class="hd"><th scope="row">${lt(j)} · ${esc(sn(w))}</th>${K.map(q => `<th class="${cls(q)}" scope="col">Sett. ${q + 1}<small>${[wkD(x, q), q === now ? 'ora' : '', de(q) ? 'scarico' : ''].filter(Boolean).join(' · ')}</small></th>`).join('')}</tr>`
-          + ((w.items || []).map(i => `<tr><td>${esc(nm(i.ex))}${note(S, i.note)}</td>${K.map(q => { if (!on(w, q)) return `<td class="${cls(q)}">–</td>`; const l = lk(w, q), v = at(w, i, l), e = exAt(w, i, l); return `<td class="${cls(q)}">${e && +e !== +i.ex ? `<small><b>${esc(nm(e))}</b></small>` : ''}<b>${esc(big(v))}</b>${sub(v).map(t => `<small>${esc(t)}</small>`).join('')}${v.note ? `<small>${esc(v.note)}</small>` : ''}</td>`; }).join('')}</tr>`).join('') || `<tr><td>Nessun esercizio</td>${K.map(() => '<td>–</td>').join('')}</tr>`); }).join('');
+          + ((w.items || []).map((i, r) => `${hd(w)[r] && hd(w)[r].b ? `<tr class="blkRow"><td>${esc(hd(w)[r].b.n)}<small>${BLK.nEx(hd(w)[r].n)}</small></td><td colspan="${K.length}"></td></tr>` : ''}<tr><td>${esc(nm(i.ex))}${note(S, i.note)}</td>${K.map(q => { if (!on(w, q)) return `<td class="${cls(q)}">–</td>`; const l = lk(w, q), v = at(w, i, l), e = exAt(w, i, l); return `<td class="${cls(q)}">${e && +e !== +i.ex ? `<small><b>${esc(nm(e))}</b></small>` : ''}<b>${esc(big(v))}</b>${sub(v).map(t => `<small>${esc(t)}</small>`).join('')}${v.note ? `<small>${esc(v.note)}</small>` : ''}</td>`; }).join('')}</tr>`).join('') || `<tr><td>Nessun esercizio</td>${K.map(() => '<td>–</td>').join('')}</tr>`); }).join('');
       return seg + bar + tb(body);
     }
     if (S.wk == null || S.wk >= n) S.wk = now >= 0 ? now : 0; const k = S.wk, V = W.filter(w => on(w, k)), rows = Math.max(0, ...V.map(w => (w.items || []).length));
@@ -131,7 +132,7 @@
     const warm = V.map(w => window.WARM ? WARM.get(w, lk(w, k)) : null);
     return seg + bar + tb(`<tr class="hd wide"><th scope="col">${n > 1 ? 'Sett. ' + (k + 1) : 'Esercizio'}<small>${[wkD(x, k), de(k) ? 'scarico' : ''].filter(Boolean).join(' · ')}</small></th>${V.map(w => `<th scope="col">${lt(g.W.indexOf(w))} · ${esc(sn(w))}</th>`).join('')}</tr>`
       + (warm.some(Boolean) ? `<tr class="wide"><td>Riscaldamento</td>${warm.map(m => `<td>${m ? more(S, m.items.length ? pl(m.items.length, 'esercizio', 'esercizi') : 'Vedi', () => m.items.map(q => esc([q.t, q.d, q.n].filter(Boolean).join(' · '))).concat(m.note ? esc(m.note) : []).join('<br>')) : '–'}</td>`).join('')}</tr>` : '')
-      + Array.from({ length: rows }, (_, r) => `<tr class="wide"><td>${r + 1}</td>${V.map(w => { const i = (w.items || [])[r]; if (!i) return '<td></td>'; const l = lk(w, k), v = at(w, i, l); return `<td><b>${esc(nm(exAt(w, i, l) || i.ex))}</b><div>${esc(big(v))}</div>${sub(v, true).length ? `<small>${esc(sub(v, true).join(' · '))}</small>` : ''}${note(S, [i.note, v.note].filter(Boolean).join('\n'))}</td>`; }).join('')}</tr>`).join(''));
+      + Array.from({ length: rows }, (_, r) => `<tr class="wide"><td>${r + 1}</td>${V.map(w => { const i = (w.items || [])[r]; if (!i) return '<td></td>'; const l = lk(w, k), v = at(w, i, l); const h = hd(w)[r]; return `<td>${h && h.b ? `<div class="ptBk">${esc(h.b.n)} · ${BLK.nEx(h.n)}</div>` : ''}<b>${esc(nm(exAt(w, i, l) || i.ex))}</b><div>${esc(big(v))}</div>${sub(v, true).length ? `<small>${esc(sub(v, true).join(' · '))}</small>` : ''}${note(S, [i.note, v.note].filter(Boolean).join('\n'))}</td>`; }).join('')}</tr>`).join(''));
   }
 
   function mealTable(x, P0, S) {
@@ -178,7 +179,7 @@
       const fut = S.next && S.next.length ? `<p class="note">${kind === 'wk' ? 'Il prossimo programma' : 'Il nuovo piano'} inizia il ${fL(dN(S.next[0].start))}: qui compare da quel giorno.</p>` : '', warn = S.warn ? `<p class="note">${esc(S.warn)}</p>` : '';
       if (!x) { el.innerHTML = `<p class="note">${KL[kind][2]} da mostrare in tabella.</p>${fut}${warn}`; return; }
       const opt = ORD.map(s => { const a = l.filter(y => y.st === s); return a.length ? `<optgroup label="${esc({ now: 'In corso', future: 'Programmati', ok: 'Approvati, da inviare', draft: 'Bozze', past: 'Precedenti' }[s])}">${a.map(y => `<option value="${esc(y.key)}"${y === x ? ' selected' : ''}>${esc(y.name)}${y.start ? ' · ' + fS(dN(y.start)) : ''}</option>`).join('')}</optgroup>` : ''; }).join('');
-      el.innerHTML = `<div class="ptBar">${l.length > 1 ? `<select data-pts aria-label="Scegli ${KL[kind][3].toLowerCase()}">${opt}</select><div class="ptSeg"><button type="button" data-pta="0" class="${S.all ? '' : 'on'}">Contenuto</button><button type="button" data-pta="1" class="${S.all ? 'on' : ''}">${KL[kind][1]} (${l.length})</button></div>` : ''}${pro && x.edit && !S.all ? '<button type="button" class="btn ghost" data-pte>Modifica</button>' : ''}</div>${fut}${warn}
+      el.innerHTML = `<div class="ptBar">${l.length > 1 ? `<select data-pts aria-label="Scegli ${KL[kind][3].toLowerCase()}">${opt}</select><div class="ptSeg"><button type="button" data-pta="0" class="${S.all ? '' : 'on'}">Contenuto</button><button type="button" data-pta="1" class="${S.all ? 'on' : ''}">${KL[kind][1]} (${l.length})</button></div>` : ''}${pro && x.edit && !S.all ? '<button type="button" class="btn ghost" data-pte>Modifica</button>' : ''}${kind === 'wk' && !S.all && window.PGPDF ? '<button type="button" class="btn ghost" data-ptpdf title="Scarica questo programma in PDF">PDF</button>' : ''}</div>${fut}${warn}
         ${S.all ? allTable(l, kind) : `<h3 class="ptT">${esc(x.name)}</h3><p class="ptS"><span class="ptTag ${x.st}">${ST[x.st]}</span> ${esc([dates(x), x.hid && x.weeks < 2 ? '' : pl(x.weeks, 'settimana', 'settimane'), x.info].filter(Boolean).join(' · '))}</p><div data-ptb><p class="note">Carico la tabella…</p></div>`}`;
       if (!S.all) body(x);
     }
@@ -197,6 +198,8 @@
     el.onchange = e => { if (e.target.matches('[data-pts]')) go(e.target.value); };
     el.onclick = e => { const b = e.target.closest('button'); if (!b || !el.contains(b)) return; const d = b.dataset;
       if (d.ptx != null) { const n = b.nextElementSibling, open = n.hidden; if (open && !n.innerHTML) n.innerHTML = S.X[+d.ptx](); n.hidden = !open; b.setAttribute('aria-expanded', open); b.textContent = b.textContent.replace(/[▾▴]$/, open ? '▴' : '▾'); return; }
+      if (d.ptpdf != null) { const x = cur(), g = x && S.D[x.key]; if (!g) return; b.disabled = true;
+        return PGPDF.open({ name: x.name, client: o.name || '', start: g.start, weeks: g.weeks, W: g.W, ex: id => g.EX.get(+id) || 'Esercizio', title: w => window.PNAME ? PNAME.sess(w, g.W) : w.name, on: (w, k) => CYC.gOn(g, w, k), lk: (w, k) => CYC.gLk ? CYC.gLk(g, w, k) : k }).catch(() => { b.textContent = 'PDF non riuscito, riprova'; }).then(() => { b.disabled = false; }); }
       if (d.pto) return go(d.pto);
       if (d.pta) { S.all = d.pta === '1'; return draw(); }
       if (d.ptretry != null) return start(true);
