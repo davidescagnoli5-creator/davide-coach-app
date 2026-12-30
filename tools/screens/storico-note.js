@@ -35,7 +35,7 @@ for(const [w,h,tag] of [[320,640,'tel320'],[393,851,'tel'],[1280,900,'pc']]){con
  await ex(0).locator('[data-go="1"]').last().click();await p.waitForTimeout(700);const ln=ex(1).locator('.tr-lastn');
  ok(await ln.isVisible()&&/altezza viso/.test(await ln.innerText())&&/<b>x<\/b>/.test(await ln.innerText()),tag+': nota precedente visibile anche se l\'ultima volta era vuota, testo sicuro');
  await ln.evaluate(x=>x.scrollIntoView({block:'start'}));await p.evaluate(()=>scrollBy(0,-80));await p.waitForTimeout(200);await p.screenshot({path:`${__dirname}/out/storico-nota-${tag}.png`});
- ok(await ex(1).locator('input[data-f="note"]').inputValue()==='',tag+': la nota di oggi resta vuota, non viene rispedita da sola');
+ ok(await ex(1).locator('textarea[data-f="note"]').inputValue()==='',tag+': la nota di oggi resta vuota, non viene rispedita da sola');
  ok(/20 secondi/.test(await ex(2).locator('.tr-hist').evaluate(x=>x.textContent))&&/Secondi/.test(await ex(2).locator('table.tr-sets').evaluate(x=>x.textContent)),tag+': esercizi a tempo in secondi');
  const pt=await ex(3).locator('.tr-hist').evaluate(x=>x.textContent);ok(/62,5 kg × 8 ripetizioni/.test(pt)&&/60 kg × 9 ripetizioni · non spuntata/.test(pt)&&/ultime 40 volte su 61/.test(pt),tag+': carichi, serie non spuntata, elenco lungo');
  ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),tag+': niente scorrimento orizzontale della pagina');
