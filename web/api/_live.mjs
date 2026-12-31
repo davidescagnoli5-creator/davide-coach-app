@@ -6,6 +6,7 @@ import { SB, hdr, tokenOf, userOf, body } from './_sb.mjs';
 import { gemini } from './_gemini.mjs';
 import { assess, alarmReply, checkOutput } from './_safety.mjs';
 import { withScience, validateScienceText } from './_science.mjs';
+import { davideVideoGuide, appendRequestedVideos } from './_videoclienti.mjs';
 import { SCENARI, DEFAULT_BASE_PROMPT, VOICE_RULES, CHAT_RULES, ANSWER_FIRST_PRECEDENCE, activeRules, isDirectQuestion, answerIssues, enforceOneQuestion, eggFallback, COACH, CUE, TO_COACH, TO_CLIENT, SAY_COACH, SAY_CLIENT, SYS, prompt as coachPrompt, parse as coachParse } from './_quasar.mjs';
 
 export const ORIGINS = /^https:\/\/(quasar-ai-chi\.vercel\.app|quasar-ai(-[a-z0-9-]+)?\.vercel\.app|app-salute-davide\.vercel\.app)$|^http:\/\/localhost(:\d+)?$/;
@@ -170,6 +171,7 @@ export default async function live(req, res) {
     send({ t: 'risk', risk: risk.risk });
     if (risk.risk === 'allarme') { const a = alarmReply(risk); send({ t: 'd', x: a }); send({ t: 'end', text: a, model: 'regole', risk: risk.risk, ms: { tot: Date.now() - t0, ...ms } }); return res.end(); }
     const p = clientPrompt({ sc, rules, storia, msg: text, voce, risk });
+    const vGuide = await davideVideoGuide(token, u); if (vGuide) p.system += vGuide; // solo Davide owner, mai altri professionisti
     const sci = await withScience(p.system, [{ role: 'user', content: text }]); p.system = sci.system;
     let r;
     if (risk.risk === 'nessuno' && !voce) {
@@ -191,6 +193,7 @@ export default async function live(req, res) {
       if (checkOutput(r.text, risk).length) r.text = 'Prima di darti indicazioni voglio capire meglio. ' + risk.questions.slice(0, 2).join(' ');
       send({ t: 'd', x: r.text });
     }
+    if (vGuide) { const appended = appendRequestedVideos(r.text, text); if (appended !== r.text) { send({ t: 'd', x: appended.slice(r.text.length) }); r.text = appended; } }
     send({ t: 'end', text: r.text, model: r.model, risk: risk.risk, regole: rules.length, ms: { tot: Date.now() - t0, ...ms } });
   } catch (e) { send({ t: 'err', error: 'Quasar non risponde ora: ' + String(e.message || e).slice(0, 160) }); }
   res.end();
