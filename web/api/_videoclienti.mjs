@@ -13,9 +13,12 @@ export const VIDEO_CLIENTI = [
   { titolo: 'Test Chinesiologici di avvio Percorso', url: 'https://drive.google.com/file/d/1y0w4o5JLfBS-XkepTyi_DpeKJEVgWUQS/view?usp=drivesdk', rx: /test chinesiologic|test di avvio|test inizial/i },
   { titolo: 'Briefing Natale - 20 Dicembre 2026', url: 'https://drive.google.com/file/d/15tJpVFsT4TLBqjSCJRvRDlipINiM-cOJ/view?usp=drivesdk', rx: /briefing natale|natale senza espiazione/i },
   { titolo: 'Briefing Creatina e Metastasi - 29 Novembre 2026', url: 'https://drive.google.com/file/d/1UCLpO0QttwXBBvA8AknaFJKndqMrVD6m/view?usp=drivesdk', rx: /creatina[^.]{0,60}metastas|metastas[^.]{0,60}creatina|briefing creatina/i },
+  { titolo: 'Cartella generale briefing', url: 'https://drive.google.com/drive/folders/1blJXFXBi6UCZdsAELbAvEjd6-3aX1PLb', rx: /cartella[^.]{0,40}briefing|briefing[^.]{0,40}cartella|tutti i briefing/i },
+  { titolo: 'Cartella generale clienti (Video e Informazioni per i Clienti)', url: 'https://drive.google.com/drive/folders/10LWUldY3UrvkwjQcIaRQdm66v4lMl7qX', rx: /cartella[^.]{0,40}clienti|video e informazioni per i clienti/i },
+  { titolo: 'Prenota call Check-In Strategico', url: 'https://dsmultiverse.com/check-in-strategico', rx: /check-?in strategico|prenot[^.]{0,40}check-?in|call[^.]{0,40}check-?in/i },
 ];
 
-export const VIDEO_CLIENTI_GUIDE = `\nVideo per i clienti di Davide (conoscenza riservata a questo coach e ai suoi clienti collegati): quando il cliente o il professionista chiede uno di questi video, invia subito il link esatto qui sotto, senza inventarne altri e senza dire che non lo hai:\n${VIDEO_CLIENTI.map(v => `- ${v.titolo}: ${v.url}`).join('\n')}\nSe chiede genericamente i video per i clienti, invia tutti e cinque i link.`;
+export const VIDEO_CLIENTI_GUIDE = `\nVideo e risorse per i clienti di Davide (conoscenza riservata a questo coach e ai suoi clienti collegati): quando il cliente o il professionista chiede uno di questi video o risorse, invia subito il link esatto qui sotto, senza inventarne altri e senza dire che non lo hai:\n${VIDEO_CLIENTI.map(v => `- ${v.titolo}: ${v.url}`).join('\n')}\nSe chiede genericamente i video per i clienti, invia i cinque link video; se chiede le risorse/cartelle, invia anche le due cartelle; per prenotare il Check-In Strategico invia il link di prenotazione.`;
 
 const rows = async (token, path) => {
   const r = await fetch(`${SB}/rest/v1/${path}`, { headers: hdr(token) });
@@ -57,7 +60,7 @@ export async function davideVideoGuide(token, user) {
 // Video richiesti nel testo: argomento specifico, oppure tutti se richiesta generica.
 export function requestedVideos(text) {
   const t = String(text || '');
-  if (/video (per i |dei )?clienti|tutti i video|link (dei |ai )?video/i.test(t)) return VIDEO_CLIENTI;
+  if (/video (per i |dei )?clienti|tutti i video|link (dei |ai )?video/i.test(t)) return VIDEO_CLIENTI.slice(0, 5);
   return VIDEO_CLIENTI.filter(v => v.rx.test(t));
 }
 
@@ -67,5 +70,5 @@ export function appendRequestedVideos(text, requestText) {
   let out = String(text || '');
   const missing = requestedVideos(requestText).filter(v => !out.includes(v.url));
   if (!missing.length) return out;
-  return out.replace(/\s+$/, '') + '\n\n' + missing.map(v => `Video ${v.titolo}: ${v.url}`).join('\n');
+  return out.replace(/\s+$/, '') + '\n\n' + missing.map(v => `${v.titolo}: ${v.url}`).join('\n');
 }

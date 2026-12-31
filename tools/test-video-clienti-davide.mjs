@@ -2,10 +2,13 @@
 import assert from 'node:assert';
 import { davideVideoEligible, requestedVideos, appendRequestedVideos, VIDEO_CLIENTI } from '../web/api/_videoclienti.mjs';
 
-assert.equal(VIDEO_CLIENTI.length, 5);
+assert.equal(VIDEO_CLIENTI.length, 8);
 assert.equal(requestedVideos('mandami il video respirazione')[0].titolo, 'Respirazione');
 assert.equal(requestedVideos('come prendo le circonferenze?')[0].titolo, 'Circonferenze - come prenderle');
 assert.equal(requestedVideos('mandami i video per i clienti').length, 5);
+assert.equal(requestedVideos('mandami la cartella generale briefing')[0].url, 'https://drive.google.com/drive/folders/1blJXFXBi6UCZdsAELbAvEjd6-3aX1PLb');
+assert.equal(requestedVideos('mandami la cartella generale clienti')[0].url, 'https://drive.google.com/drive/folders/10LWUldY3UrvkwjQcIaRQdm66v4lMl7qX');
+assert.equal(requestedVideos('come prenoto la call Check-In Strategico?')[0].url, 'https://dsmultiverse.com/check-in-strategico');
 assert.equal(requestedVideos('quante proteine devo mangiare?').length, 0);
 assert.ok(appendRequestedVideos('Ecco.', 'video respirazione').includes(VIDEO_CLIENTI[0].url));
 
