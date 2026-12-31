@@ -74,6 +74,8 @@ async function page(browser, { role = 'pro', w = 1440, h = 900, mobile = false, 
       return route.fulfill({ json: one ? (rows[0] || null) : rows, headers: { 'content-range': `0-${rows.length}/${rows.length}` } }); }
     if (pth.startsWith('/realtime')) return route.abort();
     return route.fulfill({ json: {} }); });
+  // ctx.route non intercetta i WebSocket: senza questa riga ogni test apre connessioni realtime vere sul database di Davide (31/12: 15.700 in un giorno)
+  await ctx.routeWebSocket(/supabase\.co\/realtime/, ws => ws.close());
   const p = await ctx.newPage(); p.on('pageerror', e => (p._errs = p._errs || []).push(e.message)); return p;
 }
 module.exports = { serve, page, PRO, fx, filt };
