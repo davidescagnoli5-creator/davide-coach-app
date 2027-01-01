@@ -306,26 +306,24 @@ async function revise(req: Request, b: any) {
   const R: any = rep;
   if (R.status !== 'ready') return J({ ok: false, error: R.status === 'approved' ? 'Questo report è già stato inviato ai clienti.' : 'Questo report non si può più modificare.' });
   if (R.revisions >= 15) return J({ ok: false, error: 'Hai già fatto 15 modifiche a questo report.' });
-  const ins = String(b.instruction || '').trim().slice(0, 1500); if (!ins) return J({ ok: false, error: 'Scrivimi cosa cambiare.' });
+  const ins = String(b.instruction || '').trim(); if (!ins) return J({ ok: false, error: 'Scrivimi cosa cambiare.' }); if (ins.length > 12000) return J({ ok: false, error: 'Richiesta troppo lunga: dividila per cliente, nessuna modifica applicata.' });
   const { data: cfgRow } = await db.from('day_report_cfg').select('rules,model_pref').eq('pro_id', uid).maybeSingle();
   const ai = await chooseAI(uid, (cfgRow as any)?.model_pref || '');
   if (!ai) return J({ ok: false, error: 'Per modificare il report a parole serve l\'AI collegata (Aspetto → La tua AI). Puoi comunque rispondere "sì" o "no".' });
   const D = R.data || {}; const names = D.names || {}, keys = D.keys || {};
-  const system = buildPrompt([], (cfgRow as any)?.rules || '', '', D.today || romeDay()).system + '\nStai MODIFICANDO un report già pronto secondo la richiesta del coach: cambia solo quello che chiede, il resto resta identico. Se chiede di non mandare niente a un cliente, lascia "oggi" vuoto per quel cliente. Puoi aggiungere un cliente solo se è nell\'elenco.';
-  const user = `REPORT ATTUALE (JSON, con nomi):\n${JSON.stringify({ sintesi: D.sintesi, clienti: (D.clienti || []).map((c: any) => ({ ...c, nome: names[c.key] })) }).slice(0, 14000)}\n\nCLIENTI DISPONIBILI: ${JSON.stringify(names)}\n\nRICHIESTA DEL COACH:\n${ins}\n\nRestituisci il report completo aggiornato nello stesso formato JSON {"sintesi":"","clienti":[{"key":"","considerazioni":"","oggi":[{"titolo":"","testo":""}],"coach":[]}]}.`;
+  const system = buildPrompt([], (cfgRow as any)?.rules || '', '', D.today || romeDay()).system + '\nStai MODIFICANDO un report già pronto secondo la richiesta del coach: cambia solo quello che chiede, il resto resta identico. Se chiede di non mandare niente a un cliente, lascia "oggi" vuoto per quel cliente. Puoi aggiungere un cliente solo se è nell\'elenco. Restituisci SOLO i clienti modificati (delta): gli altri restano identici. Svuota un cliente solo restituendolo esplicitamente con oggi:[].';
+  const compact = (D.clienti || []).map((c: any) => ({ key: c.key, nome: names[c.key], considerazioni: String(c.considerazioni || '').slice(0, 600), oggi: c.oggi || [], coach: c.coach || [] }));
+  const user = `REPORT ATTUALE (JSON, con nomi):\n${JSON.stringify({ sintesi: D.sintesi, clienti: compact })}\n\nCLIENTI DISPONIBILI: ${JSON.stringify(names)}\n\nRICHIESTA DEL COACH:\n${ins}\n\nRestituisci SOLO i clienti modificati nello stesso formato JSON {"sintesi":"","clienti":[{"key":"","considerazioni":"","oggi":[{"titolo":"","testo":""}],"coach":[]}]}. Non ripetere i clienti invariati.`;
   let res: any;
   try { res = validateAI(await askAI(ai, system, user), Object.keys(keys)); } catch (e) { return J({ ok: false, error: String((e as Error).message || e).slice(0, 300) }); }
   if (!res) return J({ ok: false, error: 'L\'AI non ha restituito un report valido: riprova con altre parole.' });
-  const clienti = safe(res.clienti);
+  const delta = safe(res.clienti); const byKey = new Map((D.clienti || []).map((c: any) => [c.key, c])); for (const c of delta) byKey.set(c.key, c); const clienti = [...byKey.values()];
   const data = { ...D, sintesi: res.sintesi || D.sintesi, clienti };
   const text = reportText({ ...data });
   for (const c of clienti) {
     const cid = keys[c.key]; if (!cid) continue;
     await db.from('day_adjust').upsert({ report_id: R.id, pro_id: uid, client_id: cid, day: D.today || romeDay(), items: c.oggi, status: 'proposed' }, { onConflict: 'report_id,client_id' });
   }
-  const kept = new Set(clienti.map((c: any) => keys[c.key]));
-  const { data: old } = await db.from('day_adjust').select('id,client_id').eq('report_id', R.id).eq('status', 'proposed');
-  for (const o of (old || []) as any[]) if (!kept.has(o.client_id)) await db.from('day_adjust').update({ items: [] }).eq('id', o.id);
   await db.from('day_reports').update({ data, text, revisions: R.revisions + 1 }).eq('id', R.id);
   return J({ ok: true, text });
 }

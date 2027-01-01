@@ -1,0 +1,3 @@
+import fs from 'node:fs'; const r=fs.readFileSync('web/report.js','utf8'), e=fs.readFileSync('supabase/functions/dayreport/index.ts','utf8'), i=fs.readFileSync('web/index.html','utf8');
+const ok=(n,c)=>{console.log((c?'OK ':'FAIL ')+n); if(!c)process.exitCode=1};
+ok('timeout revise',/AbortController/.test(r)&&/90000/.test(r)); ok('no raw Failed',!/Non riuscito: ' \+ \(e\.message/.test(r)); ok('guard invio originale',/modifiche NON sono state applicate/.test(r)); ok('istruzione 12000',/ins\.length > 12000/.test(e)); ok('delta merge',/const delta = safe/.test(e)&&/byKey\.set/.test(e)); ok('no svuotamento non restituiti',!/kept\.has/.test(e)); ok('versione report',/report\.js\?v=20270101r375rep/.test(i));

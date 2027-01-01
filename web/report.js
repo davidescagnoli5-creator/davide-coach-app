@@ -29,11 +29,11 @@
 </style>`);
 
   /* ---------- dati del report ---------- */
-  const REP = new Map();
+  const REP = new Map(); const FAILED = new Map();
   async function row(id, force) {
     const c = REP.get(id); if (c && !force && Date.now() - c.at < 30000) return c.r;
     const { sb } = dc(); if (!sb) return null;
-    const r = await sb.from('day_reports').select('id,day,status,sent,data').eq('id', id).maybeSingle();
+    const r = await sb.from('day_reports').select('id,day,status,sent,data,revisions,text').eq('id', id).maybeSingle();
     if (r.error) return null; REP.set(id, { at: Date.now(), r: r.data }); return r.data;
   }
   const idOf = t => String(t && t.id || '').replace(/^rep-/, '');
@@ -41,9 +41,10 @@
 
   async function decide(t, ok) {
     const id = idOf(t), { sb } = dc();
+    if (ok && FAILED.has(id) && !FAILED.get(id).confirmed) { FAILED.get(id).confirmed = true; ASSIST._push(t.id, { r: 's', x: 'Attenzione: le ultime modifiche NON sono state applicate. Se rispondi di nuovo sì, mando il report originale senza quelle correzioni.' }); ASSIST._repaint(); return; }
     const r = await sb.rpc('day_report_decide', { p_report: id, p_ok: ok });
     if (r.error) { ASSIST._push(t.id, { r: 's', x: 'Non riuscito: ' + r.error.message }); return; }
-    const o = r.data || {}; REP.delete(id);
+    const o = r.data || {}; REP.delete(id); FAILED.delete(id);
     if (!o.ok) ASSIST._push(t.id, { r: 's', x: o.status === 'approved' ? `Questo report era già stato inviato (${o.sent || 0} clienti).` : 'Questo report non si può più inviare.' });
     else if (o.status === 'dismissed') ASSIST._push(t.id, { r: 's', x: 'Ok, oggi non mando niente ai clienti. Il report resta qui.' });
     else ASSIST._push(t.id, { r: 's', x: o.sent ? `Fatto: indicazioni inviate a ${o.sent} ${o.sent === 1 ? 'cliente' : 'clienti'}. Le trovano in Oggi e hanno ricevuto una notifica. Da qui puoi continuare a chiedermi qualsiasi cosa.` : 'Fatto. Non c\'erano indicazioni da mandare ai clienti.' });
@@ -52,14 +53,22 @@
   async function revise(t, text) {
     const id = idOf(t), { sb } = dc();
     ASSIST._busy(t.id, 1, 'Modifico il report…');
+    const before = await row(id, true); const rev0 = before ? before.revisions : null;
     try {
       const s = (await sb.auth.getSession()).data.session;
-      const r = await fetch(FN, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (s ? s.access_token : '') }, body: JSON.stringify({ action: 'revise', report_id: id, instruction: text }) });
+      const ctl = new AbortController(); const wd = setTimeout(() => ctl.abort(), 90000);
+      let r; try { r = await fetch(FN, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (s ? s.access_token : '') }, body: JSON.stringify({ action: 'revise', report_id: id, instruction: text }) }); } finally { clearTimeout(wd); }
       const j = await r.json().catch(() => ({}));
       ASSIST._busy(t.id, 0);
-      if (!j.ok) { ASSIST._push(t.id, { r: 's', x: j.error || 'Non riuscito: riprova.' }); return; }
-      REP.delete(id); ASSIST._push(t.id, { r: 'a', x: j.text, rep: id });
-    } catch (e) { ASSIST._busy(t.id, 0); ASSIST._push(t.id, { r: 's', x: 'Non riuscito: ' + (e.message || e) }); }
+      if (!j.ok) { FAILED.set(id, { text, confirmed: false }); ASSIST._push(t.id, { r: 's', x: (j.error || 'Modifiche non applicate: riprova.') + ' Il report originale NON è stato modificato.' }); return; }
+      FAILED.delete(id); REP.delete(id); ASSIST._push(t.id, { r: 'a', x: j.text, rep: id });
+    } catch (e) {
+      ASSIST._busy(t.id, 0);
+      const after = await row(id, true).catch(() => null);
+      if (after && rev0 != null && after.revisions > rev0 && after.text) { FAILED.delete(id); REP.delete(id); ASSIST._push(t.id, { r: 'a', x: after.text, rep: id }); return; }
+      FAILED.set(id, { text, confirmed: false });
+      ASSIST._push(t.id, { r: 's', x: 'Connessione interrotta: modifiche NON applicate e report originale invariato. Riprova con le stesse modifiche; non rispondere sì se non vuoi inviare l’originale.' });
+    }
   }
   // true = gestito qui; false = lascia la frase a Dave (report già inviato o scartato)
   async function intercept(t, text) {
