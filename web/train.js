@@ -395,7 +395,43 @@ window.progOpen = async (cid, ids) => {
   const g = CYC.groups(WK).flatMap(m => m.mesos).find(x => x.W.some(w => ids.includes(+w.id))); if (!g) return toast('Programma non trovato'); progView(g.key, 0);
 };
 // r213: nota di un esercizio aperta da notifica (coach: note del cliente su quell'esercizio; cliente: la scheda e la nota)
-window.trainThread = async (clientId, exId) => { if (!(await trWaitReady())) return; if (location.hash !== '#allenamento') location.hash = '#allenamento'; if (!EX.length || !exById(+exId)) { try { const r = await sb.from('exercises').select('id,name,muscle,equipment,notes,pro_id,video_url,video_path,videos,links,alts').eq('id', +exId).maybeSingle(); if (r.data && !exById(r.data.id)) EX.push(r.data); } catch (e) {} } return thread(prof.role === 'pro' ? clientId : me.id, +exId); };
+window.trainThread = async (clientId, exId) => { if (!(await trWaitReady())) return; if (location.hash !== '#allenamento') location.hash = '#allenamento'; await exOne(exId); return thread(prof.role === 'pro' ? clientId : me.id, +exId); };
+// r375 (Davide 1/1): nota o video aperti da una notifica. Sotto alle note restano il programma del cliente, aperto su quell'allenamento, e
+// l'allenamento svolto se è già stato chiuso: Indietro, Chiudi, Esc, tocco fuori e indietro di Android tornano lì, mai all'elenco dei blocchi.
+let noteStk = [];
+async function logOfNote(n) {
+  const t = new Date(n.created_at).getTime(), D = 864e5; if (!t) return null; let L = [];
+  try { L = await q(sb.from('workout_logs').select('id,client_id,pro_id,workout_id,name,done_at,seen_at,feeling,note,data').eq('client_id', n.client_id).eq('pro_id', me.id).gte('done_at', new Date(t - 14 * D).toISOString()).lte('done_at', new Date(t + 1.5 * D).toISOString()).order('done_at', { ascending: false }).limit(20)) || []; } catch (e) { return null; }
+  const at = l => new Date(l.done_at).getTime(), hit = n.file_path && L.find(l => (l.data || []).some(x => (x.files || []).some(f => f && f.path === n.file_path))); if (hit) return hit;
+  const ok = L.filter(l => (l.data || []).some(x => +x.ex === +n.exercise_id) && (!n.workout_id || +l.workout_id === +n.workout_id));
+  const after = ok.filter(l => at(l) >= t - 3e5).pop(); // il primo allenamento chiuso dopo la nota: è quello in cui è stata scritta
+  return n.workout_id ? after || null : ok.find(l => at(l) < t) || after || null; // senza scheda = aggiunta dopo, dallo Storico
+}
+function noteProg(n, log) {
+  if (!window.CYC || !CYC.groups) return null;
+  const has = w => (w.items || []).some(i => +i.ex === +n.exercise_id || (i.exw && Object.values(i.exw).some(x => +x === +n.exercise_id)));
+  const wid = +(n.workout_id || (log && log.workout_id) || 0), w = WK.find(x => +x.id === wid) || (!wid && WK.filter(x => !x.archived && has(x)).sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')))[0]); if (!w) return null;
+  const g = CYC.groups(WK).flatMap(m => m.mesos).find(x => x.W.some(y => y.id === w.id)); if (!g) return null;
+  const sett = /\bsett\. (\d+)\s*$/.exec((log && log.name) || ''), st = g.start || w.start_date; // il microciclo dell'allenamento, altrimenti quello della data della nota
+  let k = sett ? +sett[1] - 1 : st ? Math.floor((new Date(n.created_at) - new Date(st + 'T00:00:00')) / (7 * 864e5)) : 0; k = Math.max(0, Math.min(Math.max(1, +g.weeks || 1) - 1, k || 0));
+  if (window.MCP && !MCP.on(w, k)) { const j = [...Array(+g.weeks || 1).keys()].find(x => MCP.on(w, x)); if (j != null) k = j; }
+  return progView(g.key, k, { w: w.id, ex: +n.exercise_id }) || null;
+}
+window.trainNote = async n => {
+  if (!(await trWaitReady()) || prof.role !== 'pro') return;
+  // una seconda notifica toccata con la prima ancora aperta: si riparte da quella nuova, tranne se c'è qualcosa di scritto
+  if (!noteStk.some(o => o.isConnected && (o.__ocDirty || (typeof o.__ocGuard === 'function' && o.__ocGuard())))) noteStk.forEach(o => o.remove()); noteStk = [];
+  const [log] = await Promise.all([logOfNote(n), window.trainOpen(n.client_id)]); if (selClient !== n.client_id) return;
+  await Promise.all([exOne(n.exercise_id), (async () => { if (CL.some(c => c.id === n.client_id)) return; // a freddo l'elenco clienti può arrivare dopo: il nome serve subito
+    try { const r = await sb.from('profiles').select('id,name').eq('id', n.client_id).maybeSingle(); if (r.data && !CL.some(c => c.id === r.data.id)) CL.push(r.data); } catch (e) {} })()]);
+  const pv = noteProg(n, log); let under = pv;
+  if (log) { if (!LOGS.some(l => l.id === log.id)) { LOGS.push(log); LOGS.sort(byDone); } under = (await logDetail(log.id, { parent: pv, ex: +n.exercise_id })) || pv; }
+  noteStk = [pv, log && under].filter(Boolean); const p = thread(n.client_id, +n.exercise_id, under); noteStk.push([...document.querySelectorAll('.tr-ov')].pop()); return p;
+};
+const exOne = async exId => { if (!EX.length || !exById(+exId)) { try { const r = await sb.from('exercises').select('id,name,muscle,equipment,notes,pro_id,video_url,video_path,videos,links,alts').eq('id', +exId).maybeSingle(); if (r.data && !exById(r.data.id)) EX.push(r.data); } catch (e) {} } };
+// finestra sopra un'altra: quella sotto resta aperta ma nascosta, e torna com'era quando la prima si chiude
+function overOn(parent, o, cb) { if (!parent || !parent.isConnected) return; parent.style.visibility = 'hidden';
+  const mo = new MutationObserver(() => { if (o.isConnected) return; mo.disconnect(); if (!parent.isConnected) return; parent.style.visibility = ''; if (cb) cb(); if (parent._shown) parent._shown(); }); mo.observe(document.body, { childList: true }); }
 window.trainOpenClient = async (workoutId, exId) => { if (location.hash !== '#allenamento') location.hash = '#allenamento'; if (!(await trWaitReady())) return; if (prof.role === 'pro') return; if (workoutId) { try { sessionStorage.removeItem('trFocusWk'); sessionStorage.setItem('trOpen', JSON.stringify({ w: +workoutId, y: 0 })); } catch (e) {} drawClient._r = 0; openW = null; const t0 = Date.now(); while (!WK.some(w => w.id === +workoutId) && Date.now() - t0 < 8000) await new Promise(r => setTimeout(r, 200)); try { drawClient(); } catch (e) {} } if (exId) setTimeout(() => window.trainThread(me.id, exId), 400); };
 // apertura diretta dell'editor di una scheda (dalla scheda cliente: Piani e storico)
 window.wkEdit = async (clientId, id, draft) => {
@@ -456,16 +492,20 @@ async function setSeen(l, seen) {
   if (r.error) { l.seen_at = was; draw(); toast('Non salvato: ' + r.error.message); return; }
   try { dispatchEvent(new CustomEvent('dc-logseen', { detail: { id: l.id, seen_at: l.seen_at } })); } catch (e) {}
 }
-async function logDetail(id) {
+async function logDetail(id, from) { // from: {parent, ex} quando si apre da una notifica, con il programma del cliente sotto (r375)
   const l = LOGS.find(x => x.id === id); if (!l) return;
-  const o = overlay(`<h2>${esc(clName(l.client_id))} · ${esc(l.name)}</h2><p class="note">${fmtD(l.done_at)}${logFeel(l).length ? ' · faccine ' + esc(logFeel(l).join(' ')) : ''}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</p>${l.note ? `<div class="tr-pr">${esc(l.note)}</div>` : ''}
+  const o = overlay(`${from && from.parent ? '<button type="button" class="chip trBack" data-x>‹ Programma completo</button>' : ''}<h2>${esc(clName(l.client_id))} · ${esc(l.name)}</h2><p class="note">${fmtD(l.done_at)}${logFeel(l).length ? ' · faccine ' + esc(logFeel(l).join(' ')) : ''}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</p>${l.note ? `<div class="tr-pr">${esc(l.note)}</div>` : ''}
     ${(l.data || []).map(x => `<div style="margin-top:12px"><b>${(doneRecords(LOGS)[l.id] || []).includes(x.ex) ? '🏆 ' : ''}${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}${skTag(x)}<table class="dt"><tr><th>Serie</th><th>Kg</th><th>Rip.</th><th></th></tr>${(x.sets || []).map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.load ?? '')}</td><td>${esc(s.reps ?? '')}</td><td>${s.done ? '✓' : ''}</td></tr>`).join('')}</table>${x.note ? `<div class="tr-note">${esc(x.note)}</div>` : ''}${prevHtml(x)}${medHtml(x.files)}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">${'Note e risposte su questo esercizio'}${noteBadge(x.ex,l.client_id)}</button></div>`).join('')}
     <div class="tr-ft"><button type="button" class="chip" data-unseen title="Torna tra gli allenamenti da vedere, con il numero sulla voce">Segna come non visualizzato</button><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button></div>`);
   hydrate(o);
   o.addEventListener('click', async e => {
     if (e.target.closest('[data-unseen]')) { o.remove(); setSeen(l, false); return; }
     if (e.target.closest('[data-x]')) o.remove(); const b = e.target.closest('[data-th]'); if (b) { const [c, x] = b.dataset.th.split('|'); thread(c, +x, o); } }); // r236: l'allenamento resta sotto, nascosto, e torna com'era chiudendo le note
-  if (!l.seen_at) { l.seen_at = new Date().toISOString(); await sb.from('workout_logs').update({ seen_at: l.seen_at }).eq('id', l.id); draw(); }
+  const see = async () => { if (l.seen_at) return; l.seen_at = new Date().toISOString(); await sb.from('workout_logs').update({ seen_at: l.seen_at }).eq('id', l.id); draw(); };
+  if (!from) { await see(); return o; }
+  overOn(from.parent, o); let first = true; // sta sotto alle note: diventa «visto» solo quando compare davvero, fermo sull'esercizio della notifica
+  o._shown = () => { if (first) { first = false; const b = o.querySelector(`[data-th$="|${from.ex}"]`); if (b) b.parentElement.scrollIntoView({ block: 'center' }); } see(); };
+  return o;
 }
 
 /* ---- note per esercizio (thread cliente-coach) con allegati ---- */
@@ -473,14 +513,12 @@ async function thread(clientId, exId, parent) {
   const ex = exById(exId) || { name: 'Esercizio' };
   // r236 (Davide 20/12): aperte dal dettaglio di un allenamento, le note lo nascondono senza chiuderlo; Indietro, Chiudi, Esc,
   // tocco fuori e indietro di Android riportano esattamente lì (stessa posizione di scorrimento, numeri delle note aggiornati)
-  if (parent && parent.isConnected) parent.style.visibility = 'hidden';
   const proId = prof.role === 'pro' ? me.id : prof.pro_id, cId = prof.role === 'pro' ? clientId : me.id;
   const o = overlay(`<button type="button" class="chip trBack" data-back title="Torna alla schermata precedente (Esc)" aria-label="Indietro">‹ Indietro</button><h2>${esc(ex.name)}</h2><p class="note">${prof.role === 'pro' ? 'Note e domande di ' + esc(clName(cId)) : 'Scrivi al coach su questo esercizio: dubbi, sensazioni, un video della tua esecuzione.'}</p><div id="trTh"></div>
     <div class="tr-row"${prof.role === 'pro' ? '' : ` data-live="nota:${exId}" data-livet="exercise_notes" data-livemute`}><textarea id="trTx" rows="2" placeholder="Scrivi una nota"></textarea></div>
     <div class="tr-row"><label class="chip" style="cursor:pointer">📎 Allegato<input type="file" id="trFi" hidden accept="image/*,video/*,application/pdf,audio/*"></label>${vnOk() ? '<button type="button" class="chip trMic" id="trMic" title="Tieni premuto e parla, rilasci per inviare. Oppure tocca per iniziare e ritocca per inviare. Scorri a sinistra per annullare." aria-label="Messaggio vocale">🎤 Vocale</button>' : ''}<span id="trFn" class="note" data-upst role="status"></span><span style="flex:1"></span>${prof.role==='pro'?'<button type="button" class="chip" id="trCorrArch" title="La correzione fissata sparisce dalla scheda del cliente">Archivia correzione</button>':''}<button type="button" class="chip" id="trUn" title="L'ultima nota ricevuta torna da leggere">Segna non letta</button><button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn" id="trSe">Invia</button></div>`);
-  if (parent) { const back = () => { if (!parent.isConnected) return; parent.style.visibility = '';
-      parent.querySelectorAll('[data-th]').forEach(b => { const [c, x] = b.dataset.th.split('|'); const old = b.querySelector('.tr-nb'); if (old) old.remove(); b.insertAdjacentHTML('beforeend', noteBadge(+x, c)); }); };
-    const mo = new MutationObserver(() => { if (!o.isConnected) { mo.disconnect(); back(); } }); mo.observe(document.body, { childList: true }); }
+  if (parent) overOn(parent, o, () => {
+      parent.querySelectorAll('[data-th]').forEach(b => { const [c, x] = b.dataset.th.split('|'); const old = b.querySelector('.tr-nb'); if (old) old.remove(); b.insertAdjacentHTML('beforeend', noteBadge(+x, c)); }); });
   let file = null, sent = null, lastIn = null;
   const load = async () => {
     const L = await q(sb.from('exercise_notes').select('*').eq('client_id', cId).eq('pro_id', proId).eq('exercise_id', exId).order('created_at'));
@@ -926,7 +964,7 @@ const pgvFmt = x => `${x.sets}x${x.reps}${x.load !== '' && x.load != null ? ' @'
 const pgvParse = v => { v = String(v); const pc = v.match(/([\d.,]+)\s*%/); v = v.replace(/[\d.,]+\s*%/, ' '); const m = v.match(/(\d+)\s*[x×]\s*([\d\-–]+)(?:\s*@\s*([\d.,]+))?(?:\s*R(?:PE)?\s*([\d.,]+))?/i); return m ? { sets: +m[1], reps: m[2], load: m[3] ? +m[3].replace(',', '.') : '', rpe: m[4] ? +m[4].replace(',', '.') : '', pct: pc ? +pc[1].replace(',', '.') : '' } : null; };
 // stessi criteri di calc() nell'editor della scheda: tiene i microcicli scritti a mano e quelli della periodizzazione
 const pgvCalc = (nW, i, keep) => { const rule = i.prog ? (PROG.byId(i.prog) || {}).rule : null; if (!keep && !i.prog && Array.isArray(i.weeks) && i.weeks.some(x => x && x.cy)) keep = true; const fresh = PROG.applyEx(i, rule || {}, nW); if (keep && Array.isArray(i.weeks)) i.weeks = fresh.map((x, k) => i.weeks[k] && (i.weeks[k].man || (keep === true && i.weeks[k].cy)) ? i.weeks[k] : x); else i.weeks = fresh; };
-function progView(gkey, k0) {
+function progView(gkey, k0, foc) { // foc {w, ex}: allenamento ed esercizio da mostrare arrivando da una notifica (r375)
   if (!window.CYC) return toast('Vista non disponibile');
   if (!document.getElementById('pgvCss')) { const st = document.createElement('style'); st.id = 'pgvCss'; st.textContent = `
 .tr-ov.pgvOv{padding:0;align-items:stretch}
@@ -962,6 +1000,7 @@ function progView(gkey, k0) {
 .pgvR input{width:100%;box-sizing:border-box;min-height:40px;border:1.5px solid var(--line);border-radius:10px;padding:6px 8px;font-size:15px;background:var(--bg);color:inherit;text-align:center;font-family:inherit}
 .pgvR input.de{border-style:dashed;background:var(--ice,#eef5ff)}
 .pgvR .mo{border:0;background:none;font-size:18px;cursor:pointer;color:inherit;min-height:36px}
+.pgvR.foc{background:var(--ice,#eef5ff);box-shadow:inset 4px 0 0 var(--blu)}.pgvR .pgvTh{display:inline-flex;align-items:center;gap:4px;border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;min-height:32px;padding:3px 10px;margin-top:5px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}.pgvR .pgvTh .tr-nb{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:var(--blu);color:#fff;font-size:11.5px;font-weight:900}
 .pgvA{display:flex;gap:6px;flex-wrap:wrap;padding:0 10px 9px 62px}
 .pgvA button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;min-height:32px;padding:3px 10px;font:inherit;font-size:12.5px;cursor:pointer}
 .pgvA .rm{color:var(--tx-err,#c62828)}
@@ -999,7 +1038,7 @@ function progView(gkey, k0) {
   let P = progOf(); if (!P) return toast('Programma non trovato');
   let si = Math.max(0, P.slots.findIndex(s => s.g.key === gkey && s.k === (+k0 || 0)));
   if (k0 == null) { const now = P.slots.findIndex(s => s.g.start && (() => { const n = Math.floor((new Date(new Date().toISOString().slice(0, 10) + 'T12:00:00') - new Date(s.g.start + 'T12:00:00')) / (7 * 864e5)); return n === s.k; })()); if (now >= 0) si = now; }
-  let mode = (() => { try { return localStorage.getItem('pgvMode') === 'wk' ? 'wk' : 'micro'; } catch (e) { return 'micro'; } })();
+  let mode = (() => { try { return localStorage.getItem('pgvMode') === 'wk' ? 'wk' : 'micro'; } catch (e) { return 'micro'; } })(); if (foc) mode = 'micro';
   let L = {}, selW = null, openR = '', U = [], R = [], tSave = 0, saving = false, err = '';
   const dirty = new Set();
   const loc = w => L[w.id] || (L[w.id] = JSON.parse(JSON.stringify(w)));
@@ -1040,28 +1079,31 @@ function progView(gkey, k0) {
   // r320: progressione di tutti i microcicli in una riga e nota dell'esercizio, senza dover aprire i dettagli
   const prLine = (W, i, k) => { const nW = +W.weeks || 1; if (nW < 2) return ''; const f = x => esc(pgvFmt(x).replace('x', '×')) + (x.deload ? ' ↓' : ''); const L0 = [...Array(nW).keys()].map(j => cell(W, i, j)); const same = new Set(L0.map(x => pgvFmt(x))).size === 1;
     return `<small class="pgvPr">${same ? 'Uguale in tutti i micro' + (new Set(L0.map(x => x.note || '')).size > 1 ? ', cambiano le indicazioni' : '') : 'Micro 1-' + nW + ': ' + L0.map((x, j) => j === k ? `<b>${f(x)}</b>` : f(x)).join(' → ')}</small>`; };
+  // note e video del cliente su quell'esercizio, senza uscire dal programma (r375)
+  const thChip = (W, ex) => { const n = ex && W.client_id ? noteBadge(ex, W.client_id) : ''; return n ? `<button type="button" class="pgvTh" data-th="${W.client_id}|${ex}" title="Note, video e risposte su questo esercizio">💬 Note e video${n}</button>` : ''; };
   const colsHtml = () => { const s = slot(), g = s.g, k = s.k;
     return `<div class="pgvCols">${g.W.map((w0, j) => { if (window.MCP && !MCP.on(w0, k)) return ''; const W = loc(w0), wu = window.WARM ? WARM.treeTxt(W, k) : '';
       return `<section class="pgvCol" data-pvcol="${j}"><div class="pgvCh"><span class="lt">${String.fromCharCode(65 + j)}</span><b>${esc(W.name)}</b><button type="button" data-pvopen="${W.id}" title="Apri la scheda completa su questo microciclo: note, parametri, riscaldamento, microcicli">Apri ✎</button></div>${wu ? `<div class="pgvWu">${esc(wu)}</div>` : ''}${window.VOL && VOL.chips ? VOL.chips(W, k, exById) : ''}
         ${(bh => (W.items || []).map((i, r) => { const ex = exOr(window.EXSWAP ? EXSWAP.at(i, k) : i.ex), x = cell(W, i, k), pn = i.prog ? ((PROG.byId(i.prog) || {}).name || 'Progressione') : '', key = W.id + '|' + r;
-          return `${bh[r] ? BLK.headHtml(bh[r]) : ''}<div class="pgvR"><button type="button" class="th" data-pvvid="${key}" aria-label="Video di ${esc(ex.name)}">${thumb(ex)}</button><div><button type="button" class="nm" data-pvsw="${key}" title="Tocca per sostituire l'esercizio">${r + 1}. ${esc(ex.name)}</button><small>${i.rest ? esc(i.rest) + ' s' : ''}${pn ? (i.rest ? ' · ' : '') + '📈 ' + esc(pn) : ''}${x.note && x.note !== 'Scarico' ? ' · ' + esc(x.note) : ''}</small>${prLine(W, i, k)}${i.note && i.note !== x.note ? `<small class="pgvNo">${esc(i.note)}</small>` : ''}</div><input data-pvc="${key}|${k}" class="${x.deload ? 'de' : ''}" value="${esc(pgvFmt(x))}" aria-label="${esc(ex.name)}: serie x ripetizioni del microciclo ${k + 1}"><button type="button" class="mo" data-pvmo="${key}" aria-label="Altre azioni" aria-expanded="${openR === key}">⋯</button></div>
+          return `${bh[r] ? BLK.headHtml(bh[r]) : ''}<div class="pgvR${foc && foc.w === W.id && (+i.ex === foc.ex || (window.EXSWAP && +EXSWAP.at(i, k) === foc.ex)) ? ' foc' : ''}"><button type="button" class="th" data-pvvid="${key}" aria-label="Video di ${esc(ex.name)}">${thumb(ex)}</button><div><button type="button" class="nm" data-pvsw="${key}" title="Tocca per sostituire l'esercizio">${r + 1}. ${esc(ex.name)}</button><small>${i.rest ? esc(i.rest) + ' s' : ''}${pn ? (i.rest ? ' · ' : '') + '📈 ' + esc(pn) : ''}${x.note && x.note !== 'Scarico' ? ' · ' + esc(x.note) : ''}</small>${prLine(W, i, k)}${i.note && i.note !== x.note ? `<small class="pgvNo">${esc(i.note)}</small>` : ''}${thChip(W, window.EXSWAP ? EXSWAP.at(i, k) : i.ex)}</div><input data-pvc="${key}|${k}" class="${x.deload ? 'de' : ''}" value="${esc(pgvFmt(x))}" aria-label="${esc(ex.name)}: serie x ripetizioni del microciclo ${k + 1}"><button type="button" class="mo" data-pvmo="${key}" aria-label="Altre azioni" aria-expanded="${openR === key}">⋯</button></div>
           ${openR === key ? `<div class="pgvDet"><b>${esc(pgvFmt(x))}</b>${i.rest ? ' · recupero ' + esc(i.rest) + ' s' : ''}${pn ? ' · 📈 ' + esc(pn) : ''}${i.tempo ? ' · tempo ' + esc(i.tempo) : ''}${x.note ? `<small>Nota: ${esc(x.note)}</small>` : ''}${i.note && i.note !== x.note ? `<small>${esc(i.note)}</small>` : ''}<small>Tocca la foto per il video, ⋯ per progressione/sostituisci/sposta/togli.</small></div><div class="pgvA"><button type="button" data-pvpg="${key}">📈 ${pn ? esc(pn) : 'Progressione'}</button><button type="button" data-pvsw="${key}">⇄ Sostituisci</button><button type="button" data-pvmv="${key}|-1" ${r ? '' : 'disabled'}>↑</button><button type="button" data-pvmv="${key}|1" ${r < W.items.length - 1 ? '' : 'disabled'}>↓</button><button type="button" class="rm" data-pvrm="${key}">× Togli</button></div>` : ''}`; }).join('') || '<p class="note" style="padding:10px 12px">Nessun esercizio ancora.</p>')(window.BLK ? BLK.heads(W.items) : [])}
         <div class="pgvAdd"><button type="button" data-pvadd="${W.id}">+ Esercizio</button></div></section>`; }).join('')}</div>`; };
   const tblHtml = () => { const g = slot().g; if (!selW || !g.W.some(w => w.id === selW)) selW = (g.W[0] || {}).id; const w0 = g.W.find(w => w.id === selW); if (!w0) return ''; const W = loc(w0), nW = Math.max(1, +W.weeks || 1), cur = slot().k;
     return `<div class="pgvTb"><div class="pgvCh" style="border-radius:14px;margin-bottom:8px"><b>${esc(W.name)}</b><button type="button" data-pvopen="${W.id}">Apri ✎</button></div><table><tr><th>Esercizio</th>${[...Array(nW).keys()].map(k => `<th class="${k === cur ? 'now' : ''}${deOf(g, k) ? ' de' : ''}">Micro ${k + 1}${deOf(g, k) ? ' ↓' : ''}</th>`).join('')}</tr>
       ${(W.items || []).map((i, r) => { const ex = exOr(i.ex), dl = window.EXSWAP ? EXSWAP.diffList(i) : []; cell(W, i, 0); const h = window.BLK && BLK.heads(W.items)[r]; return `${h && h.b ? `<tr class="blkRow"><td colspan="${nW + 1}">${esc(h.b.n)} · ${BLK.nEx(h.n)}</td></tr>` : ''}<tr><td><button type="button" class="nm" data-pvsw="${W.id}|${r}" style="border:0;background:none;padding:0;color:inherit;font:inherit;font-weight:700;text-align:left;cursor:pointer">${r + 1}. ${esc(ex.name)}</button>${dl.length ? `<br><small class="exswT">${dl.map(j => '⇄ micro ' + (j + 1) + ': ' + esc((exById(i.exw[j]) || {}).name || '?')).join('<br>')}</small>` : ''}</td>${[...Array(nW).keys()].map(k => { const x = nW > 1 ? (i.weeks[k] || i) : i; return `<td class="${x.deload ? 'de' : ''}"><input data-pvc="${W.id}|${r}|${k}" value="${esc(pgvFmt(x))}" aria-label="${esc(ex.name)} microciclo ${k + 1}"></td>`; }).join('')}</tr>`; }).join('')}</table>
       <div class="pgvAdd" style="border:0;padding-left:0"><button type="button" data-pvadd="${W.id}">+ Esercizio</button></div><p class="note">Scrivi serie x ripetizioni @kg %1RM R rpe in una casella: vale solo per quel microciclo. Le altre caselle seguono la progressione.</p></div>`; };
-  const draw = keepScroll => { const b0 = bx.querySelector('.pgvB'), sx = b0 && b0.querySelector('.pgvCols') ? b0.querySelector('.pgvCols').scrollLeft : 0, sy = b0 ? b0.scrollTop : 0;
+  const draw = keepScroll => { const by = bx.scrollTop, b0 = bx.querySelector('.pgvB'), sx = b0 && b0.querySelector('.pgvCols') ? b0.querySelector('.pgvCols').scrollLeft : 0, sy = b0 ? b0.scrollTop : 0;
     P = progOf() || P; if (si >= P.slots.length) si = P.slots.length - 1;
     bx.innerHTML = head() + `<div class="pgvB">${mode === 'micro' ? colsHtml() : tblHtml()}</div>`; paintSt();
     const nb = bx.querySelector('.pgvB'); if (keepScroll && nb) { nb.scrollTop = sy; const c = nb.querySelector('.pgvCols'); if (c) c.scrollLeft = sx; }
-    const on = bx.querySelector('.pgvMk .on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' }); };
+    const on = bx.querySelector('.pgvMk .on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' }); if (keepScroll) bx.scrollTop = by; /* su telefono scorre tutta la finestra: non deve tornare in cima */ };
   const itemOf = key => { const [id, r] = key.split('|').map(Number); const w0 = WK.find(x => x.id === id); if (!w0) return {}; const W = loc(w0); return { W, i: W.items[r], r, id }; };
   bx.addEventListener('change', e => { const t = e.target.closest('[data-pvc]'); if (!t) return; const [id, r, k] = t.dataset.pvc.split('|').map(Number); const { W, i } = itemOf(id + '|' + r); if (!i) return; const v = pgvParse(t.value); if (!v) { toast('Formato: 4x8-10 @80 75% R8'); return draw(true); }
     snap(); const nW = Math.max(1, +W.weeks || 1); cell(W, i, k); i.weeks[k] = { ...i.weeks[k], ...v, man: true }; if (nW === 1) { i.sets = v.sets; i.reps = v.reps; if (v.load !== '') i.load = v.load; if (v.rpe !== '') i.rpe = v.rpe; if (v.pct !== '') i.pct = v.pct; }
     touched(id); draw(true); });
   const others = (exId, skipId) => P.mesos.flatMap(g => g.W).map(loc).filter(W => W.id !== skipId && (W.items || []).some(y => +y.ex === +exId));
   o.addEventListener('click', async e => { const t = e.target;
+    const th = t.closest('[data-th]'); if (th) { const [c, x] = th.dataset.th.split('|'); return thread(c, +x, o); }
     const pv = t.closest('[data-pv]'); if (pv) { const a = pv.dataset.pv;
       if (a === 'x') { if (dirty.size) { if (autoOn()) await saveAll(); else if (!(window.PLANHIST ? await PLANHIST.confirmClose() : confirm('Chiudere senza salvare?'))) return; } o.remove(); drawPlans(); return; }
       if (a === 'save') return saveAll();
@@ -1111,6 +1153,8 @@ function progView(gkey, k0) {
   // chiusa in altro modo (tocco fuori, indietro): salva se il salvataggio automatico è attivo e aggiorna l'elenco
   const moC = new MutationObserver(() => { if (o.isConnected) return; moC.disconnect(); clearTimeout(tSave); (dirty.size && autoOn() ? saveAll() : Promise.resolve()).then(() => { try { drawPlans(); } catch (x) {} }); }); moC.observe(document.body, { childList: true });
   draw();
+  if (foc) { let first = true; o._shown = () => { if (!first) return; first = false; const r = bx.querySelector('.pgvR.foc') || bx.querySelector(`[data-pvopen="${foc.w}"]`); if (r) r.scrollIntoView({ block: 'center', inline: 'center' }); }; }
+  return o;
 }
 function wEditor(w, draft, tv0) {
   if (!exFull && !EX.length && prof.role === 'pro') { toast('Carico gli esercizi…'); return exAll().then(() => wEditor(w, draft, tv0), () => toast('Libreria esercizi non caricata: controlla la connessione e riprova')); }

@@ -3,7 +3,7 @@
    salvate prima di r213). theme.js lo ripulisce in #sezione e lascia in sessionStorage 'nlGo' {sec, n, ref}; qui si apre
    l'elemento preciso appena l'accesso è pronto:
      wl-ID   allenamento completato → la finestra di quell'allenamento (coach)
-     en-ID   nota su un esercizio → le note di quell'esercizio (coach) / la scheda e la nota (cliente)
+     en-ID   nota o video su un esercizio → le note di quell'esercizio sopra il suo allenamento e il suo programma (coach) / la scheda e la nota (cliente)
      chat-ID messaggio → la conversazione con quella persona
      formdone-ID / form-ID questionario → le risposte / il questionario da compilare
      fb-ID   idea o segnalazione → quella segnalazione
@@ -44,8 +44,8 @@
     if (window.NB && NB.markOpened) NB.markOpened(o.n || '', o.ref || '').catch(() => {}); /* r305: aperta = letta, anche se arriva dalla push */
     if (k === 'wl') { const l = await one('workout_logs', 'id,client_id', +v); if (pro && window.trainOpen) { await window.trainOpen(l ? l.client_id : null, +v); return true; } go('allenamento'); return true; }
     if (k === 'en') {
-      const n = await one('exercise_notes', 'id,client_id,exercise_id,workout_id', +v); if (!n) { go('allenamento'); return true; }
-      if (pro) { if (window.trainOpen) await window.trainOpen(n.client_id); const f = await fnReady(() => window.trainThread); if (f) await f(n.client_id, n.exercise_id); return true; }
+      const n = await one('exercise_notes', 'id,client_id,exercise_id,workout_id,created_at,file_path', +v); if (!n) { go('allenamento'); return true; }
+      if (pro) { const f = await fnReady(() => window.trainNote); if (f) await f(n); return true; } /* r375: le note si aprono sopra il programma e l'allenamento di quel cliente */
       if (window.trainOpenClient) await window.trainOpenClient(n.workout_id, n.exercise_id); return true;
     }
     if (k === 'chat' || k === 'msg') {
