@@ -10,6 +10,7 @@ import { assist, looks, SAMPLE, SAMPLE_CLIENT, SAMPLE_BOZZA, SAMPLE_INVIA, SAMPL
 import { aiComplete, aiGate, appComplete } from './_byok.mjs';
 import { withScience, validateScienceText } from './_science.mjs';
 import live, { cors, ping as livePing } from './_live.mjs';
+import { davideVideoGuide, appendRequestedVideos } from './_videoclienti.mjs';
 import { readScale } from './_scale.mjs';
 import { estimate, MAXI, MAXV } from './_meal.mjs';
 import { readLabel } from './_label.mjs';
@@ -212,7 +213,17 @@ export default async function handler(req, res) {
     if (!user) return res.status(401).json({ error: 'Sessione chiusa su questo dispositivo: esci e rientra' }); // token revocato o scaduto, non un problema di ruolo
     const Ca = await coachAi(tokenOf(req), user);
     if (!Ca || Ca.role !== 'pro') return res.status(403).json({ error: 'L\'assistente è per i professionisti' });
-    try { return res.json(await assist(b, Ca, tokenOf(req))); }
+    // video clienti: conoscenza solo per il profilo professionale owner di Davide
+    const vGuide = await davideVideoGuide(tokenOf(req), user);
+    try {
+      const out = await assist(b, Ca, tokenOf(req), vGuide);
+      if (vGuide && out) {
+        const ask = String(((Array.isArray(b.messages) ? b.messages : []).filter(m => m.role !== 'assistant').slice(-1)[0] || {}).content || '');
+        if (out.reply) out.reply = appendRequestedVideos(out.reply, ask);
+        (out.actions || []).forEach(a => { if (a && a.t === 'msg' && a.text) a.text = appendRequestedVideos(a.text, ask); });
+      }
+      return res.json(out);
+    }
     catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) }); }
   }
   if (b.mode === 'foodprof') { // screening del profilo alimentare: esito per il cliente dai punteggi, che il coach rivede
@@ -230,6 +241,7 @@ export default async function handler(req, res) {
     catch (e) { if (e.code === 'BYOK_BLOCKED') return res.status(403).json({ error: e.message }); return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) }); }
   }
   let system, messages;
+  const vGuide = await davideVideoGuide(tokenOf(req), user); // '' per chiunque non sia Davide owner o un suo cliente collegato
   // voce del coach: il suo profilo AI se l'ha compilato, altrimenti lo stile di base
   const C = await coachAi(tokenOf(req), user);
   let voice = (C && aiText(C.ai, C.name)) || VOICE;
@@ -239,12 +251,12 @@ export default async function handler(req, res) {
     // GDPR: la chat del cliente va all'AI solo se lui ha dato il consenso; il nome non si invia
     if (!b.client_id || !(await coachAiOk(tokenOf(req), b.client_id))) return res.status(403).json({ error: NO_AI });
     const conv = (Array.isArray(b.conv) ? b.conv : []).slice(-30).map(m => `${m.from === 'coach' ? 'COACH' : 'CLIENTE'}: ${String(m.text || '').slice(0, 2000)}`).join('\n');
-    system = `${voice}\nSei l'assistente di ${b.coach || 'Davide'}. Leggi la chat con il cliente (chiamalo {NOME} se serve il nome; i messaggi marcati [vocale] sono vocali trascritti) e scrivi la bozza della prossima risposta del coach, pronta da inviare. Rispondi solo con il testo del messaggio, al massimo 120 parole. Se manca un dato per rispondere bene, fai una domanda precisa.\n${INSTALL_GUIDE}`;
+    system = `${voice}\nSei l'assistente di ${b.coach || 'Davide'}. Leggi la chat con il cliente (chiamalo {NOME} se serve il nome; i messaggi marcati [vocale] sono vocali trascritti) e scrivi la bozza della prossima risposta del coach, pronta da inviare. Rispondi solo con il testo del messaggio, al massimo 120 parole. Se manca un dato per rispondere bene, fai una domanda precisa.\n${INSTALL_GUIDE}${vGuide}`;
     messages = [{ role: 'user', content: `Chat:\n${conv || '(vuota)'}\n\nScrivi la risposta del coach.` }];
   } else {
     // GDPR: un cliente collegato usa l'AI solo con il consenso; la vista dimostrativa (senza account) non ha dati reali
     if (user && C && C.role === 'client' && !(await aiAllowed(tokenOf(req)))) return res.status(403).json({ error: NO_AI_ME });
-    system = `${voice}\nRispondi al cliente come suo coach AI medico-consapevole. Puoi rispondere a qualsiasi domanda generica o personale di salute, nutrizione, allenamento, performance, sintomi, esami, farmaci e stile di vita: non rifiutare in blocco e non limitarti al piano. Usa tutto il contesto disponibile del singolo cliente (profilo, questionari, piani, diario, allenamenti, wearable, sintomi e storico nella conversazione) per declinare la risposta su di lui, distinguendo dato noto, inferenza e dato mancante. Spiega meccanismo, probabilità/cause possibili senza diagnosi definitiva, cosa fare ora, cosa monitorare, segnali di allarme e quando sentire medico/urgente. Su farmaci: mai iniziare/sospendere/modificare dosi; segnala interazioni e rimanda a medico/farmacista. Se manca un dato decisivo fai una domanda precisa ma dai comunque una prima risposta utile e sicura. ${String(b.context || '').slice(0, 12000)}\n${INSTALL_GUIDE}`;
+    system = `${voice}\nRispondi al cliente come suo coach AI medico-consapevole. Puoi rispondere a qualsiasi domanda generica o personale di salute, nutrizione, allenamento, performance, sintomi, esami, farmaci e stile di vita: non rifiutare in blocco e non limitarti al piano. Usa tutto il contesto disponibile del singolo cliente (profilo, questionari, piani, diario, allenamenti, wearable, sintomi e storico nella conversazione) per declinare la risposta su di lui, distinguendo dato noto, inferenza e dato mancante. Spiega meccanismo, probabilità/cause possibili senza diagnosi definitiva, cosa fare ora, cosa monitorare, segnali di allarme e quando sentire medico/urgente. Su farmaci: mai iniziare/sospendere/modificare dosi; segnala interazioni e rimanda a medico/farmacista. Se manca un dato decisivo fai una domanda precisa ma dai comunque una prima risposta utile e sicura. ${String(b.context || '').slice(0, 12000)}\n${INSTALL_GUIDE}${vGuide}`;
     messages = (Array.isArray(b.messages) ? b.messages : []).slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) }));
     if (!messages.length) return res.status(400).json({ error: 'nessun messaggio' });
   }
@@ -252,7 +264,8 @@ export default async function handler(req, res) {
     // messaggio del mattino (morning.js): niente letteratura scientifica, il cliente non deve vedere studi, PMID o DOI
     const noSci = b.mode !== 'reply' && (b.purpose === 'morning' || b.science === false);
     const r = await aiComplete(tokenOf(req), { system, messages, maxTokens: 1200, science: !noSci });
-    return res.json({ text: r.text, model: r.model });
+    const reqText = b.mode === 'reply' ? String(((Array.isArray(b.conv) ? b.conv : []).filter(m => m.from !== 'coach').slice(-1)[0] || {}).text || '') : String((messages.filter(m => m.role === 'user').slice(-1)[0] || {}).content || '');
+    return res.json({ text: vGuide ? appendRequestedVideos(r.text, reqText) : r.text, model: r.model });
   } catch (e) {
     if (e.code === 'BYOK_BLOCKED') return res.status(403).json({ error: e.message });
     if (e.code !== 'NO_APP_AI') return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) });
@@ -262,7 +275,7 @@ export default async function handler(req, res) {
   let last = null;
   const sci = await withScience(system, messages, { science: !(b.mode !== 'reply' && (b.purpose === 'morning' || b.science === false)) }); system = sci.system;
   for (const model of MODELS) {
-    try { const r = await generateText({ model, system, messages, maxOutputTokens: 600, providerOptions: { gateway: { disallowPromptTraining: true } } }); if (r.text) return res.json({ text: validateScienceText(r.text.trim(), sci.evidence), model, science: sci.evidence }); }
+    try { const r = await generateText({ model, system, messages, maxOutputTokens: 600, providerOptions: { gateway: { disallowPromptTraining: true } } }); if (r.text) { const reqText = b.mode === 'reply' ? String(((Array.isArray(b.conv) ? b.conv : []).filter(m => m.from !== 'coach').slice(-1)[0] || {}).text || '') : String((messages.filter(m => m.role === 'user').slice(-1)[0] || {}).content || ''); return res.json({ text: vGuide ? appendRequestedVideos(validateScienceText(r.text.trim(), sci.evidence), reqText) : validateScienceText(r.text.trim(), sci.evidence), model, science: sci.evidence }); } }
     catch (e) { last = e; }
   }
   res.status(502).json({ error: 'AI non disponibile' + (last ? ': ' + String(last.message || last).slice(0, 160) : '') });
