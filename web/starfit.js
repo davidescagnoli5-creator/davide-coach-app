@@ -9,8 +9,8 @@
   const when = t => new Date(t).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const kg = v => Number(v).toLocaleString('it-IT', { maximumFractionDigits: 2 }) + ' kg';
   const APPS = { 'com.sec.android.app.shealth': 'Samsung Health', 'com.withings.wiscale2': 'Withings', 'com.google.android.apps.fitness': 'Google Fit', 'com.fitbit.fitbitmobile': 'Google Health (Fitbit)', 'com.huami.watch.hmwatchmanager': 'Zepp', 'com.garmin.android.apps.connectmobile': 'Garmin Connect', 'apple-salute': 'Apple Salute' };
-  const isSF = s => /starfit|icomon/i.test(s || '');
-  const appName = s => isSF(s) ? 'Starfit' : APPS[s] || s || '';
+  const isFD = s => /fitdays/i.test(s || ''), isSF = s => /starfit|icomon|fitdays/i.test(s || ''); // stessa bilancia, due app: chi ha FitDays (Mirko, Lorella) scrive come cn.fitdays.fitdays
+  const appName = s => isFD(s) ? 'FitDays' : isSF(s) ? 'Starfit' : APPS[s] || s || '';
 
   /* j = risposta di hc_status, os = 'android' | 'ios' | '' (qualsiasi). Puro: si prova anche in Node. */
   function compute(j, os, now) {
@@ -27,8 +27,8 @@
     if (x.err) return S('err', 'Sincronizzazione ferma', 'Il telefono segnala: ' + x.err + '.');
     if (!ios && !x.hb) return S('app', 'App Meridian da aggiornare', 'Le pesate possono arrivare, ma questa versione dell\'app non avvisa se la sincronizzazione si ferma. Aggiorna l\'app Meridian sul telefono.');
     if (age(x.seen) > (ios ? STOP_IOS : STOP_AND)) return S('stop', 'Sincronizzazione interrotta', ios ? 'Il comando «Meridian Salute» non parte dal ' + when(x.seen) + ': controlla l\'automazione in Comandi.' : 'Il telefono non si fa vivo dal ' + when(x.seen) + ': può essere spento, senza rete, oppure Android ferma Meridian ad app chiusa.');
-    if (r.w == null) return S('wait', 'Collegata, nessuna pesata ricevuta', ios ? 'Il comando funziona. Pesati con Starfit: il peso entra al prossimo avvio del comando.' : 'Il telefono controlla regolarmente. Pesati con Starfit; se il peso non arriva, in Starfit la sincronizzazione con Health Connect è spenta.');
-    if (!ios && !isSF(r.src)) return S('wait', 'Nessuna pesata da Starfit', 'L\'ultimo peso arriva da ' + (appName(r.src) || 'un\'app non indicata') + '. In Starfit attiva la sincronizzazione con Health Connect.');
+    if (r.w == null) return S('wait', 'Collegata, nessuna pesata ricevuta', ios ? 'Il comando funziona. Pesati con Starfit o FitDays: il peso entra al prossimo avvio del comando.' : 'Il telefono controlla regolarmente. Pesati con Starfit o FitDays; se il peso non arriva, in quell\'app la sincronizzazione con Health Connect è spenta.');
+    if (!ios && !isSF(r.src)) return S('wait', 'Nessuna pesata da Starfit o FitDays', 'L\'ultimo peso arriva da ' + (appName(r.src) || 'un\'app non indicata') + '. Nell\'app della bilancia attiva la sincronizzazione con Health Connect.');
     return S('ok', 'Collegata');
   }
   const COL = { ok: ['#e3f6ea', '#1b6b3a'], wait: ['#fdf1d8', '#7a5200'], app: ['#fdf1d8', '#7a5200'], stop: ['#fde4e1', '#9b1c10'], err: ['#fde4e1', '#9b1c10'] };
@@ -58,11 +58,13 @@
   }
   const plat = () => { const ua = navigator.userAgent || ''; return /Android/i.test(ua) ? 'android' : /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'ios' : ''; };
 
-  const AND = '<p class="note"><b>Android, una volta sola.</b> 1) In Starfit apri le impostazioni e attiva la sincronizzazione con <b>Health Connect</b>, consentendo tutte le misure. 2) Nell\'app Meridian tocca <b>Collega Starfit</b> qui e consenti anche l\'<b>accesso in background</b>. Da lì ti pesi e basta: il telefono controlla circa ogni 15 minuti, anche con Meridian chiusa. Android può ritardare il controllo quando il telefono è fermo da ore o in risparmio energetico.</p><p class="note">Entrano peso, massa grassa, acqua, massa magra, ossa e metabolismo basale. Starfit non passa a Health Connect grasso viscerale, muscolo e proteine: muscolo e proteine li stimiamo, il viscerale arriva solo dalla foto del report in Progressi.</p>';
-  const IOS = '<p class="note"><b>iPhone: si fa una volta, ma non è automatico al 100%.</b> Apple lascia leggere Salute solo a un\'app per iPhone o a Comandi. Meridian su iPhone non ha ancora la sua app, quindi il passaggio lo fa il comando gratuito «Meridian Salute».</p><ol class="note" style="margin:6px 0 6px 18px;padding:0"><li>In Starfit attiva la scrittura in <b>Apple Salute</b> (peso, massa grassa, BMI, massa magra).</li><li>Nella scheda Salute tocca <b>Collega Apple Salute</b> e segui i passi.</li><li>In Comandi crea un\'automazione: <b>App</b> → scegli Starfit → quando si <b>chiude</b> → <b>Esegui subito</b> → Meridian Salute. Così il comando parte da solo quando esci da Starfit dopo la pesata.</li></ol><p class="note">Automatico: l\'invio dopo la pesata, se l\'automazione c\'è. Manuale: creare l\'automazione, che Apple non permette di fare al posto tuo. A iPhone bloccato la lettura di Salute può fallire. Con il comando entrano peso, massa grassa e massa magra.</p>';
+  const AND = '<p class="note"><b>Android, una volta sola.</b> 1) In Starfit (o FitDays) apri le impostazioni e attiva la sincronizzazione con <b>Health Connect</b>, consentendo tutte le misure. 2) Nell\'app Meridian tocca <b>Collega Starfit</b> qui e consenti anche l\'<b>accesso in background</b>. Da lì ti pesi e basta: il telefono controlla circa ogni 15 minuti, anche con Meridian chiusa. Android può ritardare il controllo quando il telefono è fermo da ore o in risparmio energetico.</p><p class="note">Entrano peso, massa grassa, acqua, massa magra, ossa e metabolismo basale. Starfit non passa a Health Connect grasso viscerale, muscolo e proteine: muscolo e proteine li stimiamo, il viscerale arriva solo dalla foto del report in Progressi.</p>';
+  const IOS = '<p class="note"><b>iPhone: si fa una volta, ma non è automatico al 100%.</b> Apple lascia leggere Salute solo a un\'app per iPhone o a Comandi. Meridian su iPhone non ha ancora la sua app, quindi il passaggio lo fa il comando gratuito «Meridian Salute».</p><ol class="note" style="margin:6px 0 6px 18px;padding:0"><li>In Starfit (o FitDays) attiva la scrittura in <b>Apple Salute</b> (peso, massa grassa, BMI, massa magra).</li><li>Nella scheda Salute tocca <b>Collega Apple Salute</b> e segui i passi.</li><li>In Comandi crea un\'automazione: <b>App</b> → scegli Starfit o FitDays → quando si <b>chiude</b> → <b>Esegui subito</b> → Meridian Salute. Così il comando parte da solo quando esci da Starfit dopo la pesata.</li></ol><p class="note">Automatico: l\'invio dopo la pesata, se l\'automazione c\'è. Manuale: creare l\'automazione, che Apple non permette di fare al posto tuo. A iPhone bloccato la lettura di Salute può fallire. Con il comando entrano peso, massa grassa e massa magra.</p>';
 
   const noPerm = s => /permesso|accesso in background/.test(s.x || '');
   const HCSET = 'Se non si apre niente, Android non lo chiede più: vai in Impostazioni del telefono → Health Connect → Autorizzazioni app → Meridian e consenti tutto, compreso l\'accesso in background.';
+  /* scheda FitDays: stesso telefono e stesso stato della scheda Starfit, con il nome dell'app giusto */
+  const cardFD = o => { const c = card(o), n = x => x.replace(/Starfit \(?o FitDays\)?/g, 'FitDays').replace(/Starfit/g, 'FitDays'); return { act: n(c.act), body: n(c.body) }; };
   function card(o) {
     const os = plat(), s = compute(cur, os), N = o.native && os === 'android';
     if (s.k === 'load' && !D().me && Date.now() - BOOT > 5000) s.t = 'Accedi per vedere lo stato'; // senza account non c'è niente da controllare
@@ -117,21 +119,21 @@
   const LI = L => '<ol class="sfgL">' + L.map(x => '<li>' + x + '</li>').join('') + '</ol>';
   function gHtml() {
     const os = plat(), s = compute(cur, os), nat = native(), on = s.k === 'ok' || (s.k === 'wait' && s.seen) || s.k === 'app';
-    const INSF = os === 'ios' ? 'In Starfit apri le impostazioni e attiva la scrittura in <b>Apple Salute</b>.' : 'In Starfit apri le impostazioni e attiva la sincronizzazione con <b>Health Connect</b>, consentendo tutte le misure.';
-    let h = 'Collega la tua bilancia Starfit', sub = 'Lo fai una volta. Poi ti pesi e i dati arrivano qui e al tuo coach.', b = '', f = '';
-    if (on) { h = s.k === 'ok' ? 'Starfit è collegata' : 'Meridian è collegata, manca Starfit'; sub = s.k === 'ok' ? '' : 'Ultimo passaggio, poi ti pesi e basta.';
-      b = `<p>${badge(s)}</p>` + facts(s) + (s.k === 'ok' ? '' : s.k === 'app' ? `<p>${esc(s.x)}</p>` : LI([INSF, 'Pesati con Starfit: il peso compare in Progressi da solo.']));
-      if (os === 'ios') b += '<p><b>Per non doverci più pensare:</b> in Comandi apri <b>Automazione</b> → <b>+</b> → <b>App</b> → Starfit → quando si chiude → <b>Esegui subito</b> → <b>Meridian Salute</b>.</p>';
+    const INSF = os === 'ios' ? 'In Starfit o FitDays (l\'app della tua bilancia) apri le impostazioni e attiva la scrittura in <b>Apple Salute</b>.' : 'In Starfit o FitDays (l\'app della tua bilancia) apri le impostazioni e attiva la sincronizzazione con <b>Health Connect</b>, consentendo tutte le misure.';
+    let h = 'Collega la tua bilancia Starfit o FitDays', sub = 'Lo fai una volta. Poi ti pesi e i dati arrivano qui e al tuo coach.', b = '', f = '';
+    if (on) { h = s.k === 'ok' ? (isFD(s.src) ? 'FitDays' : isSF(s.src) ? 'Starfit' : 'La bilancia') + ' è collegata' : 'Meridian è collegata, manca Starfit o FitDays'; sub = s.k === 'ok' ? '' : 'Ultimo passaggio, poi ti pesi e basta.';
+      b = `<p>${badge(s)}</p>` + facts(s) + (s.k === 'ok' ? '' : s.k === 'app' ? `<p>${esc(s.x)}</p>` : LI([INSF, 'Pesati con la bilancia: il peso compare in Progressi da solo.']));
+      if (os === 'ios') b += '<p><b>Per non doverci più pensare:</b> in Comandi apri <b>Automazione</b> → <b>+</b> → <b>App</b> → Starfit o FitDays → quando si chiude → <b>Esegui subito</b> → <b>Meridian Salute</b>.</p>';
       f = '<button type="button" class="btn" data-sfg="done" data-close>Fatto</button>'; }
-    else if (nat) { if (s.k === 'err' || s.k === 'stop') { h = 'Le pesate di Starfit si sono fermate'; sub = s.x; }
+    else if (nat) { if (s.k === 'err' || s.k === 'stop') { h = 'Le pesate si sono fermate'; sub = s.x; }
       b = s.k === 'err' && noPerm(s) || s.k === 'off' ? LI([INSF, 'Torna qui, tocca il tasto e consenti tutto, compreso l\'<b>accesso in background</b>: serve per ricevere le pesate con Meridian chiusa.']) + (gGo ? `<p class="note">${HCSET}</p>` : '')
         : '<p>Android sta fermando Meridian ad app chiusa. Tocca il tasto, poi <b>Batteria</b> → <b>Senza restrizioni</b>.</p>';
-      f = s.k === 'stop' ? '<button type="button" class="btn" data-hcbat>Apri le impostazioni</button>' : `<button type="button" class="btn" data-sfg="go">${gWait ? 'Attendo i permessi…' : gGo ? 'Riprova' : s.k === 'err' ? 'Consenti i permessi' : 'Collega Starfit'}</button>`; }
+      f = s.k === 'stop' ? '<button type="button" class="btn" data-hcbat>Apri le impostazioni</button>' : `<button type="button" class="btn" data-sfg="go">${gWait ? 'Attendo i permessi…' : gGo ? 'Riprova' : s.k === 'err' ? 'Consenti i permessi' : 'Collega la bilancia'}</button>`; }
     else if (os === 'android') { b = LI(['Tocca il tasto: si apre l\'app Meridian. Se non ce l\'hai, la scarica: apri il file e consenti l\'installazione.', 'Entra con il tuo account: la guida continua da lì.']);
       f = `<a class="btn" data-sfg="app" href="${typeof merAppLink === 'function' ? merAppLink() : '#dispositivi'}">Apri l'app Meridian</a>`; }
-    else { if (s.k !== 'off') { h = 'Il collegamento con Starfit non è finito'; sub = s.seen ? s.x : 'Il codice è pronto, ma dal tuo iPhone non è ancora arrivato niente. Riprendiamo da qui.'; }
+    else { if (s.k !== 'off') { h = 'Il collegamento della bilancia non è finito'; sub = s.seen ? s.x : 'Il codice è pronto, ma dal tuo iPhone non è ancora arrivato niente. Riprendiamo da qui.'; }
       b = `<p><b>1.</b> ${INSF}</p><p><b>2.</b> Installa il comando gratuito che porta le pesate da Salute a Meridian:</p>` + (typeof iosSalute === 'function' ? iosSalute(1) : ''); }
-    if (!on) f += '<button type="button" class="chip" data-sfg="later" data-close>Più tardi</button><button type="button" class="lnk sfgN" data-sfg="no">Non ho una bilancia Starfit</button>';
+    if (!on) f += '<button type="button" class="chip" data-sfg="later" data-close>Più tardi</button><button type="button" class="lnk sfgN" data-sfg="no">Non uso Starfit né FitDays</button>';
     return { h, sub, b, f, key: [s.k, s.x, s.w, s.seen, gWait, gGo].join('|') };
   }
   function gPaint(force) {
@@ -159,7 +161,7 @@
   async function coach(box, cid) {
     const s = compute(await read(cid), ''); if (!box || !box.isConnected) return;
     const el = document.createElement('div'); el.className = 'cpI caDevI'; el.dataset.dev = 'starfit';
-    el.innerHTML = `<div class="g"><b>Bilancia Starfit</b> ${badge(s)}${s.x ? `<small class="sfWhy">${esc(s.x)}</small>` : ''}${facts(s)}</div>`;
+    el.innerHTML = `<div class="g"><b>Bilancia ${isFD(s.src) ? 'FitDays' : 'Starfit'}</b> ${badge(s)}${s.x ? `<small class="sfWhy">${esc(s.x)}</small>` : ''}${facts(s)}</div>`;
     const L = document.createElement('div'); L.className = 'cpL caDevSF'; L.appendChild(el);
     const none = box.querySelector('.caDevNone'), list = box.querySelector('.caDevL'); (list || none || box.querySelector('h3')).after(L);
     if (none && s.seen) none.innerHTML = '<b>Nessun orologio o anello collegato</b>';
@@ -172,5 +174,5 @@
   document.addEventListener('visibilitychange', () => soon(20e3));
   setInterval(() => soon(170e3), 60e3);
   if (window.DC && DC.me) setTimeout(propose, 1500);
-  window.STARFIT = { compute, need, guide, busy: () => !!gBox, card, refresh, coach, facts, appName, get data() { return cur; } };
+  window.STARFIT = { compute, need, guide, busy: () => !!gBox, card, cardFD, refresh, coach, facts, appName, get data() { return cur; } };
 })();
