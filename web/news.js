@@ -10,6 +10,9 @@ const I='/img/novita/';
    Le voci nuove hanno sempre proBoth:1: il professionista vede il lato professionista e il lato cliente, il cliente solo il suo.
    Una voce senza immagini non compare più come pop-up: resta in «Novità precedenti». Controllo: tools/screens/pop-messaggi.js */
 const NEWS=[
+{id:'r373fd',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',h:'I clienti con FitDays si collegano come quelli con Starfit',t:'Alcuni clienti usano la stessa bilancia con l\'app FitDays. Ora la guida che trovano all\'apertura vale per tutte e due, e nella scheda del cliente leggi da quale app arriva il peso.',img:I+'fitdays-collegata.jpg',alt:'La scheda FitDays collegata con l\'ultimo peso e l\'ora della pesata'},
+ {a:'client',h:'Usi FitDays? Colleghi anche quella',t:'In Dispositivi c\'è la scheda FitDays, con gli stessi passi di Starfit: attivi Health Connect o Apple Salute nell\'app della bilancia, colleghi una volta e poi ti pesi.',img:I+'fitdays-guida.jpg',alt:'La guida per collegare la bilancia Starfit o FitDays'}]},
 {id:'r371dg',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',h:'Le tue notifiche divise tra lette e non lette',t:'In Notifiche trovi tre tasti in alto: Tutte, Non lette e Lette, ognuno con il suo numero. Tocca «Non lette» per vedere solo quello che ti manca, «Lette» per ritrovare quello che hai già visto. Il filtro per tipo resta dov’era.',img:I+'diego-notifiche-coach.jpg',alt:'L’elenco delle notifiche del coach con i tasti Tutte, Non lette e Lette'},
  {a:'pro',h:'Le superserie le segni dalla nota',t:'Scrivi «Superserie A» nella nota per il cliente degli esercizi da abbinare: nella vista del programma compaiono con bordo ed etichetta, e il cliente legge con quale esercizio alternare.',img:I+'diego-coach.jpg',alt:'La vista del programma con due esercizi segnati Superserie A'},
