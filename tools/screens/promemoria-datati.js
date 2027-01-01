@@ -6,7 +6,7 @@ const OUT = process.argv[2] || __dirname + '/out'; fs.mkdirSync(OUT, { recursive
 const C0 = '00000000-0000-4000-8000-000000000100';
 let bad = 0; const ok = (c, n, x) => { console.log((c ? 'OK  ' : 'ERR ') + n + (!c && x !== undefined ? ' → ' + JSON.stringify(x) : '')); if (!c) bad++; };
 const day = k => { const d = new Date(new Date(Date.now()).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - k); return d.toISOString().slice(0, 10); };
-const lung = d => new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+const lung = d => new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', ...(d.slice(0, 4) !== new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }).slice(0, 4) ? { year: 'numeric' } : {}) }); // come remocc.js: a cavallo di Capodanno l'app scrive anche l'anno
 function seed() {
   const all = [1, 2, 3, 4, 5, 6, 7], rem = [{ id: 1, user_id: C0, kind: 'water', label: 'Acqua', times: ['00:00', '00:01'], days: all, goal_ml: 2000, active: true }, { id: 7, user_id: C0, kind: 'supp', label: 'Integratori del piano', times: ['00:02'], days: all, active: true }];
   const L = [], N = []; let id = 0; const add = (rid, k, slot, status, ml, x) => { id++; const at = new Date(day(k) + 'T' + (/^\d/.test(slot) ? slot : '12:00') + ':30+01:00').toISOString(); L.push({ id, reminder_id: rid, user_id: C0, day: day(k), slot, status, amount_ml: ml || null, at, archived_at: null, moved_to: null, ...x });
