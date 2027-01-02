@@ -736,7 +736,7 @@ async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCu
  $('gS').onsubmit=e=>{e.preventDefault();const t=$('gT'),v=t.value.trim();if(!v)return;t.value='';sendG(v,null);};
  if(window.MENTION)MENTION.wire($('gT'),()=>gCtx(g)); // @ per taggare
  $('gClip').onclick=()=>$('gF').click(); $('gF').onchange=()=>{const f=$('gF').files[0];$('gF').value='';if(f)sendG('',f);};
- $('gMic').onclick=async e=>{const b=e.currentTarget;if(b._mr){b._mr.stop();return;}try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const mr=new MediaRecorder(st),ch=[];b._mr=mr;b.textContent='⏹';mr.ondataavailable=x=>ch.push(x.data);mr.onstop=()=>{st.getTracks().forEach(t=>t.stop());b._mr=null;b.textContent='🎤';const mime=(mr.mimeType||'audio/webm').split(';')[0],ext=/mp4|aac/.test(mime)?'m4a':/ogg/.test(mime)?'ogg':'webm';sendG('',new File(ch,`vocale-${Date.now()}.${ext}`,{type:mime}));};mr.start();}catch(x){chToast('Microfono non disponibile');}};
+ $('gMic').onclick=async e=>{const b=e.currentTarget;if(b._mr){b._mr.stop();return;}try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const mr=new MediaRecorder(st,window.voiceMime&&voiceMime()?{mimeType:voiceMime()}:undefined),ch=[];b._mr=mr;b.textContent='⏹';mr.ondataavailable=x=>ch.push(x.data);mr.onstop=async()=>{st.getTracks().forEach(t=>t.stop());b._mr=null;b.textContent='🎤';const raw=(mr.mimeType||'audio/webm').split(';')[0];const vb=window.voiceBlob?await voiceBlob(new Blob(ch,{type:raw}),raw):{blob:new Blob(ch,{type:raw}),mime:raw,ext:'webm'};sendG('',new File([vb.blob],`vocale-${Date.now()}.${vb.ext}`,{type:vb.mime}));};mr.start();}catch(x){chToast('Microfono non disponibile');}};
  box.querySelectorAll('[data-pin-seen]').forEach(b=>b.onclick=()=>{const seen=JSON.parse(localStorage.getItem('dcPinSeen:'+me.id)||'{}');seen[b.dataset.pinSeen]=Date.now();localStorage.setItem('dcPinSeen:'+me.id,JSON.stringify(seen));renderGroup();});
  box.querySelectorAll('[data-greact]').forEach(b=>b.onclick=async()=>{const [pid,e]=b.dataset.greact.split('|');const had=gReacts.some(r=>r.post_id===+pid&&r.emoji===e&&r.user_id===me.id);
   const r=had?await sb.from('com_reactions').delete().eq('post_id',+pid).eq('user_id',me.id).eq('emoji',e):await sb.from('com_reactions').insert({post_id:+pid,user_id:me.id,emoji:e});
@@ -1127,7 +1127,7 @@ async function startRec() {
     if (await natMicPerm()) { try { stream = await gum(); } catch (e2) { stream = null; } }
     if (!stream) { alertBox(window.ReactNativeWebView ? 'Per i vocali serve il permesso del microfono: Impostazioni del telefono › App › Meridian › Autorizzazioni › Microfono › Consenti, poi riprova.' : e && e.name === 'NotAllowedError' ? 'Permesso microfono negato: nelle impostazioni del sito nel browser consenti il microfono per Meridian e riprova.' : e && e.name === 'NotFoundError' ? 'Nessun microfono trovato su questo dispositivo.' : 'Microfono non avviato: chiudi altre app che lo usano e riprova.'); return false; }
   }
-  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+  const type = window.voiceMime ? voiceMime() : '';
   let mr; try { mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined); } catch (e) { try { mr = new MediaRecorder(stream); } catch (e2) { stream.getTracks().forEach(t => t.stop()); alertBox('Registrazione non supportata su questo dispositivo/browser.'); return false; } }
   const chunks = []; const t0 = Date.now();
   const v = vad(stream);
@@ -1158,9 +1158,9 @@ async function finishRec() {
   if ($('chS')) { $('chS').hidden = false; $('chR').hidden = true; $('chS').classList.remove('hold'); }
   const dur = (Date.now() - r.t0) / 1000;
   if (!r.send || dur < 0.8 || !r.chunks.length) return;
-  const mime = (r.mr.mimeType || r.chunks[0].type || 'audio/webm').split(';')[0];
-  const ext = /mp4|aac|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm';
-  const blob = new Blob(r.chunks, { type: mime });
+  const rawMime = (r.mr.mimeType || r.chunks[0].type || 'audio/webm').split(';')[0];
+  const vb = window.voiceBlob ? await voiceBlob(new Blob(r.chunks, { type: rawMime }), rawMime) : { blob: new Blob(r.chunks, { type: rawMime }), mime: rawMime, ext: 'webm' };
+  const mime = vb.mime, ext = vb.ext, blob = vb.blob;
   const p = pair(); const path = `${p.client_id}/${p.pro_id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   $('chMic') && ($('chMic').disabled = true);
   const up = await sb.storage.from('voice').upload(path, blob, { contentType: mime === 'audio/m4a' ? 'audio/mp4' : mime, upsert: false });

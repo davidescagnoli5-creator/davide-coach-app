@@ -136,12 +136,13 @@
     try {
       const st = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!REC.want || REC.b !== b) { st.getTracks().forEach(t => t.stop()); return; }
-      const mr = new MediaRecorder(st); REC.st = st; REC.mr = mr;
+      const mr = new MediaRecorder(st, window.voiceMime && voiceMime() ? { mimeType: voiceMime() } : undefined); REC.st = st; REC.mr = mr;
       mr.ondataavailable = e => { if (e.data && e.data.size) REC.ch.push(e.data); };
-      mr.onstop = () => { const ms = Date.now() - REC.t0, ch = REC.ch, cb = REC.onFile, cx = REC.cancel; recReset();
+      mr.onstop = async () => { const ms = Date.now() - REC.t0, ch = REC.ch, cb = REC.onFile, cx = REC.cancel; recReset();
         if (cx || !ch.length) return;
-        const mime = (mr.mimeType || 'audio/webm').split(';')[0], ext = /mp4|aac/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm';
-        const f = new File(ch, `vocale-${Date.now()}.${ext}`, { type: mime }); f._lbl = 'Vocale ' + dur(ms); cb(f); };
+        const raw = (mr.mimeType || 'audio/webm').split(';')[0];
+        const vb = window.voiceBlob ? await voiceBlob(new Blob(ch, { type: raw }), raw) : { blob: new Blob(ch, { type: raw }), mime: raw, ext: 'webm' };
+        const f = new File([vb.blob], `vocale-${Date.now()}.${vb.ext}`, { type: vb.mime }); f._lbl = 'Vocale ' + dur(ms); cb(f); };
       REC.t0 = Date.now(); REC.iv = setInterval(() => { if (REC.b) REC.b.textContent = '⏹ ' + dur(Date.now() - REC.t0); }, 500);
       mr.start(250);
     } catch (e) { recReset(); toast('Microfono non disponibile: controlla il permesso del microfono'); }

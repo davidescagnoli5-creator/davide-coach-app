@@ -92,6 +92,8 @@ body.tr-fsx .tabs{display:none!important}
 #tr table.tr-sets td,#tr table.tr-sets th{padding:5px 6px;text-align:left;border-bottom:1px solid var(--line)}
 #tr table.tr-sets input{min-height:40px;padding:6px 8px;font-size:16px;width:90px}
 /* r367 (Tiziano 30/12): sul telefono la tabella sta tutta nello schermo, «Fatta» compresa, anche con i caratteri ingranditi */
+.tr-cpw{position:relative;display:block}.tr-cpw input{padding-right:36px!important;box-sizing:border-box}.tr-cp{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:0;background:none;color:var(--mut,#667);font-size:16px;cursor:pointer;border-radius:8px;padding:0}.tr-cp:active{background:var(--ice)}
+.tr-pf{border-collapse:collapse;width:100%;max-width:560px;font-size:15px}.tr-pf td,.tr-pf th{padding:5px 6px;text-align:left;border-bottom:1px solid var(--line)}.tr-pf .pfP{color:var(--mut,#667)}
 .tr-sets .chk{position:relative}.tr-sets .chk::before{content:"";position:absolute;inset:-11px -10px}
 @media(max-width:700px){#tr table.tr-sets td,#tr table.tr-sets th,.trLg table.tr-sets td,.trLg table.tr-sets th{padding:6px 4px}#tr table.tr-sets th:nth-child(2),#tr table.tr-sets th:nth-child(3),.trLg table.tr-sets th:nth-child(2),.trLg table.tr-sets th:nth-child(3){width:36%;overflow-wrap:anywhere}#tr table.tr-sets input,.trLg table.tr-sets input{width:100%!important;max-width:100%;min-width:0;box-sizing:border-box}.tr-sets .chk{width:32px;height:32px}}
 #tr .trRc{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:10px 0 0;padding:9px 12px;border-radius:12px;background:var(--ice);max-width:520px;box-sizing:border-box}#tr .trRc span{flex:1 1 150px;min-width:0}#tr .trRc.go{outline:2px solid var(--blu)}#tr .trRc.go b{font-variant-numeric:tabular-nums}
@@ -494,8 +496,13 @@ async function setSeen(l, seen) {
 }
 async function logDetail(id, from) { // from: {parent, ex} quando si apre da una notifica, con il programma del cliente sotto (r375)
   const l = LOGS.find(x => x.id === id); if (!l) return;
+  if (l.workout_id && (l.data || []).some(x => !x.plan)) { try { // allenamenti vecchi senza previsto salvato: si rilegge dalla scheda
+    const wkM = String(l.name || '').match(/sett\. (\d+)/), wkN = wkM ? +wkM[1] - 1 : null;
+    const r = await sb.from('workouts').select('id,items,weeks').eq('id', l.workout_id).maybeSingle();
+    if (r.data && Array.isArray(r.data.items)) (l.data || []).forEach((x, k) => { if (!x.plan) { const it = r.data.items[k] && +r.data.items[k].ex === +x.ex ? r.data.items[k] : r.data.items.find(y => +y.ex === +x.ex); if (it) x.plan = planItem(it, wkN); } });
+  } catch (e) {} }
   const o = overlay(`${from && from.parent ? '<button type="button" class="chip trBack" data-x>‹ Programma completo</button>' : ''}<h2>${esc(clName(l.client_id))} · ${esc(l.name)}</h2><p class="note">${fmtD(l.done_at)}${logFeel(l).length ? ' · faccine ' + esc(logFeel(l).join(' ')) : ''}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</p>${l.note ? `<div class="tr-pr">${esc(l.note)}</div>` : ''}
-    ${(l.data || []).map(x => `<div style="margin-top:12px"><b>${(doneRecords(LOGS)[l.id] || []).includes(x.ex) ? '🏆 ' : ''}${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}${skTag(x)}<table class="dt"><tr><th>Serie</th><th>Kg</th><th>Rip.</th><th></th></tr>${(x.sets || []).map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.load ?? '')}</td><td>${esc(s.reps ?? '')}</td><td>${s.done ? '✓' : ''}</td></tr>`).join('')}</table>${x.note ? `<div class="tr-note">${esc(x.note)}</div>` : ''}${prevHtml(x)}${medHtml(x.files)}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">${'Note e risposte su questo esercizio'}${noteBadge(x.ex,l.client_id)}</button></div>`).join('')}
+    ${(l.data || []).map(x => `<div style="margin-top:12px"><b>${(doneRecords(LOGS)[l.id] || []).includes(x.ex) ? '🏆 ' : ''}${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}${skTag(x)}${pfHtml(x)}${x.note ? `<div class="tr-note">${esc(x.note)}</div>` : ''}${prevHtml(x)}${medHtml(x.files)}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">${'Note e risposte su questo esercizio'}${noteBadge(x.ex,l.client_id)}</button></div>`).join('')}
     <div class="tr-ft"><button type="button" class="chip" data-unseen title="Torna tra gli allenamenti da vedere, con il numero sulla voce">Segna come non visualizzato</button><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button></div>`);
   hydrate(o);
   o.addEventListener('click', async e => {
@@ -553,7 +560,7 @@ async function thread(clientId, exId, parent) {
   o.querySelector('#trFi').onchange = e => { file = e.target.files[0] || null; o.querySelector('#trFn').textContent = file ? file.name : ''; };
   // vocali di risposta nelle note esercizio (Davide 16/12): coach e cliente, come i vocali della chat
   const mic = o.querySelector('#trMic'); if (mic) vnWire(mic, o, async (blob, dur) => {
-    const mime = (blob.type || 'audio/webm').split(';')[0], ext = /mp4|aac|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm';
+    const mime = (blob.type || 'audio/webm').split(';')[0], ext = /mp4|aac|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : /wav/.test(mime) ? 'wav' : 'webm';
     const nm = 'Vocale ' + Math.floor(dur / 60) + ':' + String(Math.round(dur % 60)).padStart(2, '0');
     const f = new File([blob], `vocale-${Date.now()}.${ext}`, { type: mime });
     const fp = await upFile(cId, proId, f);
@@ -640,6 +647,45 @@ const prevHtml = x => (x.prev || []).length ? `<details class="trPrev"><summary>
 const logHit = e => { const b = e.target.closest('[data-logopen]'); if (b) return +b.dataset.logopen; if (e.target.closest('button,a,input')) return 0; const r = e.target.closest('[data-logrow]'); return r ? +r.dataset.logrow : 0; }; // tutta la riga dello Storico apre l'allenamento
 const logEdited = l => (l.data || []).reduce((a, x) => a + ((x && x.prev) || []).length, 0);
 const logBtn = l => (l.data || []).length ? `<button type="button" class="chip" data-logopen="${l.id}">✎ Rivedi e modifica</button>` : '';
+/* r376 (Davide 02/01): copia e incolla nelle caselle Kg/Ripetizioni mentre compila.
+   Casella piena: l'icona ⧉ copia il valore. Casella vuota con qualcosa copiato: l'icona 📋 lo incolla.
+   Appunti di sistema quando il browser li concede, memoria interna come ripiego: funziona anche se negati. */
+let TRCLIP = '';
+const cpWrap = inputHtml => `<span class="tr-cpw">${inputHtml}<button type="button" class="tr-cp" data-cp aria-label="Copia o incolla il valore" title="Copia il valore; in una casella vuota lo incolla">⧉</button></span>`;
+function cpPaint(scope) { (scope || document).querySelectorAll('[data-cp]').forEach(b => { const i = b.parentElement.querySelector('input'); const full = i && String(i.value).trim() !== '';
+  b.textContent = full ? '⧉' : '📋'; b.style.opacity = full || TRCLIP ? '1' : '.35';
+  b.setAttribute('aria-label', full ? 'Copia ' + i.value : TRCLIP ? 'Incolla ' + TRCLIP : 'Niente da incollare: copia prima un valore'); }); }
+async function cpClick(b) { const i = b.parentElement.querySelector('input'); if (!i) return;
+  if (String(i.value).trim() !== '') { TRCLIP = String(i.value).trim();
+    try { await navigator.clipboard.writeText(TRCLIP); } catch (e) {}
+    toast('Copiato ' + TRCLIP + ': tocca 📋 in una casella vuota per incollarlo'); cpPaint(); return; }
+  let v = TRCLIP;
+  if (!v) { try { v = String(await navigator.clipboard.readText() || '').trim(); } catch (e) {} }
+  if (!v) return toast('Niente da incollare: tocca prima ⧉ su una casella piena');
+  i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); toast('Incollato ' + v); cpPaint(); }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-cp]'); if (b) { e.preventDefault(); cpClick(b); } });
+document.addEventListener('input', e => { if (e.target.closest && e.target.closest('.tr-cpw')) cpPaint(); });
+/* r376 (Davide 02/01): lato professionista, previsto e fatto affiancati per serie.
+   Il previsto si salva nel log alla registrazione (plan); per gli allenamenti vecchi si rilegge dalla scheda. */
+const planItem = (it, wk) => { if (!it) return null; const x = wk != null && Array.isArray(it.weeks) ? it.weeks[wk] : null;
+  const g = k => x && x[k] !== '' && x[k] != null ? x[k] : it[k];
+  return { sets: +g('sets') || 0, reps: String(g('reps') ?? ''), load: g('load') ?? '', rpe: g('rpe') ?? '', rest: g('rest') ?? '',
+    pct: g('pct') ?? '', rir: it.rir ?? '', tut: it.tut ?? '', time: it.time ?? '', dist: it.dist ?? '', hr: it.hr ?? '', vel: it.vel ?? '',
+    note: String(it.note || ''), pm: Array.isArray(it.pm) ? it.pm : null }; };
+const planSpec = pl => { if (!pl) return ''; const bits = [];
+  if (pl.sets) bits.push(pl.sets + ' serie' + (pl.reps ? ' × ' + pl.reps : ''));
+  try { const t = pmTxt(pl); if (t) bits.push(t); } catch (e) {}
+  if (pl.rest) bits.push('recupero ' + pl.rest + ' s');
+  if (pl.note) bits.push(pl.note);
+  return bits.join(' · '); };
+const pfHtml = x => { const pl = x.plan || null, sets = x.sets || [];
+  const n = Math.max(sets.length, pl ? pl.sets : 0);
+  const prev = j => !pl ? '—' : j < pl.sets ? esc((pl.reps || '—') + (pl.load !== '' && pl.load != null ? ' @ ' + pl.load + ' kg' : '')) : '— extra';
+  const done = j => { const t = sets[j]; if (!t) return '—';
+    const kg = t.load === '' || t.load == null ? '' : t.load + ' kg', rp = t.reps === '' || t.reps == null ? '' : String(t.reps);
+    return esc([kg, rp].filter(Boolean).join(' × ') || '—') + (t.done ? ' ✓' : ' (non fatta)'); };
+  return `${pl ? `<div class="note" data-pf-spec>Previsto: ${esc(planSpec(pl))}</div>` : '<div class="note" data-pf-spec>Previsto non registrato per questo allenamento.</div>'}
+  <table class="tr-pf" data-pf><tr><th>Serie</th><th>Previsto</th><th>Fatto</th></tr>${Array.from({ length: n }, (_, j) => `<tr><td>${j + 1}</td><td class="pfP">${prev(j)}</td><td>${done(j)}</td></tr>`).join('')}</table>`; };
 async function openLogId(id) {
   let l = LOGS.find(x => x.id === +id);
   if (!l) { try { l = await q(sb.from('workout_logs').select('*').eq('id', +id).eq('client_id', me.id).maybeSingle()); } catch (e) {} }
@@ -653,9 +699,9 @@ function openLog(l) {
   try { const d = JSON.parse(localStorage.getItem(dk) || 'null'); if (d && Array.isArray(d.items) && d.items.length === base.length && same(d.base, base)) E = { items: d.items, add: d.add || '' }; } catch (e) {}
   const dirty = () => !!E.add.trim() || !same(E.items, base);
   const keep = () => { try { if (dirty()) localStorage.setItem(dk, JSON.stringify({ ...E, base })); else localStorage.removeItem(dk); } catch (e) {} ui(); };
-  const row = (s, k, j) => `<tr><td>${j + 1}</td><td><input data-k="${k}" data-j="${j}" data-f="load" value="${esc(s.load)}" inputmode="decimal" aria-label="Kg serie ${j + 1}"></td><td><input data-k="${k}" data-j="${j}" data-f="reps" value="${esc(s.reps)}" inputmode="numeric" aria-label="Ripetizioni serie ${j + 1}"></td><td><button type="button" class="chk ${s.done ? 'on' : ''}" data-k="${k}" data-j="${j}" data-ldone aria-label="Serie ${j + 1} fatta" aria-pressed="${s.done}"></button></td></tr>`;
+  const row = (s, k, j) => `<tr><td>${j + 1}</td><td>${cpWrap(`<input data-k="${k}" data-j="${j}" data-f="load" value="${esc(s.load)}" inputmode="decimal" aria-label="Kg serie ${j + 1}">`)}</td><td>${cpWrap(`<input data-k="${k}" data-j="${j}" data-f="reps" value="${esc(s.reps)}" inputmode="numeric" aria-label="Ripetizioni serie ${j + 1}">`)}</td><td><button type="button" class="chk ${s.done ? 'on' : ''}" data-k="${k}" data-j="${j}" data-ldone aria-label="Serie ${j + 1} fatta" aria-pressed="${s.done}"></button></td></tr>`;
   const rows = k => `<tr><th>Serie</th><th>Kg</th><th>Ripetizioni</th><th>Fatta</th></tr>${E.items[k].sets.map((s, j) => row(s, k, j)).join('')}`;
-  const o = overlay(`<div class="trLg" data-nodirty><button type="button" class="chip trBack" data-x>‹ Indietro</button><h2>${esc(logSess(l))}</h2><p class="note">Svolto ${fmtD(l.done_at)}. Puoi aggiungere video e note, correggere le serie o segnare quelle che avevi lasciato indietro.</p>${l.note ? `<div class="tr-pr" data-lnote>${esc(l.note)}</div>` : ''}
+  const o = overlay(`<div class="trLg" data-nodirty><button type="button" class="chip trBack" data-x>‹ Indietro</button>${window.SHARE ? '<button type="button" class="chip" data-lshare style="margin-left:6px">Condividi</button>' : ''}<h2>${esc(logSess(l))}</h2><p class="note">Svolto ${fmtD(l.done_at)}. Puoi aggiungere video e note, correggere le serie o segnare quelle che avevi lasciato indietro.</p>${l.note ? `<div class="tr-pr" data-lnote>${esc(l.note)}</div>` : ''}
     ${(l.data || []).map((x, k) => `<section class="trLx"><h3>${esc(x.name || (exById(x.ex) || {}).name || 'Esercizio')}${x.swapped ? ' <span class="tag">alternativa</span>' : ''}${skTag(x)}</h3><table class="tr-sets" data-lsets="${k}">${rows(k)}</table>
       <div class="tr-row"><button type="button" class="chip" data-ladd="${k}">+ Serie</button><label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label>${prof.pro_id ? `<button type="button" class="chip" data-th="${me.id}|${x.ex}">💬 Note e risposte${noteBadge(x.ex, me.id)}</button>` : ''}</div>
       <div data-med="${k}" data-logmed="${key}"></div>
@@ -665,7 +711,7 @@ function openLog(l) {
   const st = o.querySelector('[data-lst]'), sv = o.querySelector('[data-lsave]');
   const ui = () => { sv.disabled = !dirty(); st.textContent = dirty() ? 'Modifiche da salvare' : ''; };
   o.querySelectorAll('[data-logmed]').forEach(el => { el._paint = () => { el.innerHTML = medHtml(((l.data || [])[+el.dataset.med] || {}).files, null, upsOf(key, +el.dataset.med)); hydrate(el); }; el._paint(); });
-  ui();
+  ui(); cpPaint(o);
   let saved = false;
   const mo = new MutationObserver(() => { if (o.isConnected) return; mo.disconnect(); if (!saved && dirty()) toast('Modifiche non ancora inviate: le ritrovi riaprendo questo allenamento'); if (!openW && !box.hidden) { const y = scrollY; drawClient(); scrollTo(0, y); } });
   mo.observe(document.body, { childList: true });
@@ -674,6 +720,7 @@ function openLog(l) {
   o.addEventListener('click', async e => {
     if (e.target.closest('[data-x]')) return o.remove();
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.lshare != null) { if (window.SHARE) SHARE.open(l, LOGS.some(x => x.id === l.id) ? LOGS : [l].concat(LOGS)); return; }
     if (b.dataset.ldone != null) { const s = E.items[+b.dataset.k].sets[+b.dataset.j]; s.done = !s.done; b.classList.toggle('on', s.done); b.setAttribute('aria-pressed', s.done); return keep(); }
     if (b.dataset.ladd != null) { const k = +b.dataset.ladd, L = E.items[k].sets, p = L[L.length - 1] || {}; L.push({ load: p.load || '', reps: '', done: true }); o.querySelector(`[data-lsets="${k}"]`).innerHTML = rows(k); return keep(); }
     if (b.dataset.th) { const [c, x] = b.dataset.th.split('|'); return thread(c, +x, o); }
@@ -709,7 +756,7 @@ function vnWire(btn, o, send) {
   const done = async r => {
     const dur = (Date.now() - r.t0) / 1000;
     if (!r.send || dur < 0.8 || !r.chunks.length) { if (r.send && dur < 0.8) toast('Vocale troppo corto: tieni premuto mentre parli'); return; }
-    const blob = new Blob(r.chunks, { type: (r.mr.mimeType || r.chunks[0].type || 'audio/webm').split(';')[0] });
+    const rawMime = (r.mr.mimeType || r.chunks[0].type || 'audio/webm').split(';')[0]; const vb = window.voiceBlob ? await voiceBlob(new Blob(r.chunks, { type: rawMime }), rawMime) : { blob: new Blob(r.chunks, { type: rawMime }) }; const blob = vb.blob;
     btn.disabled = true; fn.textContent = 'Invio il vocale…';
     try { await send(blob, dur); fn.textContent = ''; } catch (x) { fn.textContent = ''; toast('Vocale non inviato: ' + (x.message || x)); }
     btn.disabled = false;
@@ -719,7 +766,7 @@ function vnWire(btn, o, send) {
     let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
     catch (e) { if (R === r) { R = null; ui(); } toast('Serve il permesso del microfono: attivalo nelle impostazioni del browser o del telefono.'); return; }
     r.stream = stream; if (R !== r) { stream.getTracks().forEach(t => t.stop()); return; } // fermato prima che il microfono partisse
-    const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    const type = window.voiceMime ? voiceMime() : '';
     const mr = r.mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined);
     mr.ondataavailable = e => { if (e.data && e.data.size) r.chunks.push(e.data); }; mr.onstop = () => done(r);
     r.t0 = Date.now(); mr.start(250); r.timer = setInterval(tick, 250); tick();
@@ -748,7 +795,8 @@ function vpWire(el) {
     a.playbackRate = speed; a.defaultPlaybackRate = speed;
     ['loadedmetadata','durationchange','timeupdate','play','pause','ended','seeked'].forEach(ev => a.addEventListener(ev, paint));
     a.addEventListener('loadedmetadata', () => { if (!isFinite(a.duration)) { const fix = () => { a.removeEventListener('durationchange', fix); try { a.currentTime = 0; } catch (e) {} paint(); }; a.addEventListener('durationchange', fix); try { a.currentTime = 1e7; } catch (e) {} } paint(); });
-    p.onclick = () => { if (a.paused) { document.querySelectorAll('.tr-vp audio').forEach(x => { if (x !== a && !x.paused) x.pause(); }); a.playbackRate = speed; a.play().catch(() => toast('Vocale non avviato: riprova')); } else a.pause(); };
+    a.addEventListener('error', async () => { if (a.dataset.vf || !a.src || !window.voicePlayable) return; a.dataset.vf = '1'; try { a.src = await voicePlayable(a.src); a.playbackRate = speed; a.play().catch(() => {}); } catch (e) {} }, true);
+    p.onclick = () => { if (a.paused) { document.querySelectorAll('.tr-vp audio').forEach(x => { if (x !== a && !x.paused) x.pause(); }); a.playbackRate = speed; a.play().catch(() => { if (a.error) a.dispatchEvent(new Event('error')); else toast('Vocale non avviato: riprova'); }); } else a.pause(); };
     r.addEventListener('pointerdown', () => { scrub = true; });
     r.addEventListener('input', () => { const d = dur(); if (d) t.textContent = vpFmt(r.value / 1000 * d) + ' / ' + vpFmt(d); });
     const seek = () => { const d = dur(); scrub = false; if (d) { try { a.currentTime = r.value / 1000 * d; } catch (e) {} } paint(); };
@@ -1442,7 +1490,7 @@ function oldHtml(wid) {
     return `<div class="trDoneB" data-old="${esc(k)}"><span class="grow" style="flex:1 1 100%"><b>${esc(window.PNAME ? PNAME.sess(w, PNAME.group(WK, w)) : w.name)}${S.wk != null ? ' · settimana ' + (S.wk + 1) : ''}: ${drDone(S) >= tot ? 'fatto' : 'iniziato'} ma non registrato</b><br>${drDone(S)} serie spuntate su ${tot}${S.at ? ', ' + fmtD(new Date(S.at).toISOString()) : ''}. Mancava «Invia report e termina», quindi il coach non lo vede ancora. Le serie sono conservate qui e la scheda riparte vuota.${S.at ? '' : ' Le hai segnate oggi? Tocca «Riprendi da lì» e continui da dove eri.'}</span>
       ${S.at ? '' : `<label style="flex:1 1 100%">In che giorno l'hai fatto? <input type="date" data-oldd max="${ymdL(new Date())}" style="max-width:200px"></label>`}<button type="button" class="btn" data-oldreg>Registralo</button><button type="button" class="chip" data-oldres>Riprendi da lì</button><button type="button" class="chip" data-oldhide>Nascondi</button></div>`; }).join('')}</div>`;
 }
-const logData = S => S.items.map(x => ({ ex: x.ex, name: (exById(x.ex) || {}).name || '', swapped: x.swapped, ...(x.skip && !(x.sets.length && x.sets.every(s => s.done)) ? { skipped: true } : {}), note: x.note, files: (x.files || []).filter(f => f.path).map(f => ({ path: f.path, name: f.name, type: f.type })), sets: x.sets.map(s => ({ load: s.load === '' ? '' : +String(s.load).replace(',', '.'), reps: s.reps === '' ? '' : +s.reps, done: !!s.done })) }));
+const logData = (S, w, wkN) => S.items.map((x, k) => ({ ...(w && w.items && w.items[k] ? { plan: planItem(w.items[k], wkN) } : {}), ex: x.ex, name: (exById(x.ex) || {}).name || '', swapped: x.swapped, ...(x.skip && !(x.sets.length && x.sets.every(s => s.done)) ? { skipped: true } : {}), note: x.note, files: (x.files || []).filter(f => f.path).map(f => ({ path: f.path, name: f.name, type: f.type })), sets: x.sets.map(s => ({ load: s.load === '' ? '' : +String(s.load).replace(',', '.'), reps: s.reps === '' ? '' : +s.reps, done: !!s.done })) }));
 async function oldAct(t) {
   const card = t.closest('[data-old]'), k = card.dataset.old, S = lsJ(k), w = S && WK.concat(ARCH || []).find(x => x.id === S.wid); if (!w) return;
   const redraw = () => openW ? drawSession() : drawClient();
@@ -1459,7 +1507,7 @@ async function oldAct(t) {
   let wkN = S.wk; { const c = S.wk == null ? null : wkCal(w, wkBegan(S) || at); if (c != null && c !== wkN && S.wkOk !== wkN) { wkN = await wkAsk(wkN, c, true); if (wkN == null) return; } }
   t.disabled = true;
   try {
-    const row = { workout_id: w.id, client_id: me.id, pro_id: prof.pro_id || me.id, name: w.weeks > 1 && S.wk != null ? `${w.name} · sett. ${wkN + 1}` : w.name, data: logData(S), feeling: S.feeling || null, note: ['Registrato il ' + fmtD(new Date().toISOString()), feelList(S).length ? 'Faccine: ' + feelList(S).join(' ') : '', S.note].filter(Boolean).join(' · '), done_at: new Date(at).toISOString() };
+    const row = { workout_id: w.id, client_id: me.id, pro_id: prof.pro_id || me.id, name: w.weeks > 1 && S.wk != null ? `${w.name} · sett. ${wkN + 1}` : w.name, data: logData(S, w, wkN), feeling: S.feeling || null, note: ['Registrato il ' + fmtD(new Date().toISOString()), feelList(S).length ? 'Faccine: ' + feelList(S).join(' ') : '', S.note].filter(Boolean).join(' · '), done_at: new Date(at).toISOString() };
     const d = await q(sb.from('workout_logs').insert(row).select().single(), 15000);
     FLY.filter(o => o.key === k).forEach(o => { o.log = d; }); if (window.VIDUP) VIDUP.rekey(k, 'log:' + d.id);
     liveDone(k); localStorage.removeItem(k); LOGS.unshift(d); LOGS.sort(byDone); toast('✓ Registrato: il coach lo vede adesso'); redraw();
@@ -1581,8 +1629,9 @@ function drawClient() {
     <h2 style="font-size:18px;margin-top:18px">Le tue schede</h2>
     ${own.length ? `<div class="tr-list">${own.map(w => `<div class="tr-it"><button type="button" class="grow" data-w="${w.id}" style="all:unset;cursor:pointer;flex:1"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi</small></button><button type="button" class="chip" data-solo-create data-sw="dup:${w.id}">Duplica</button><button type="button" class="chip" data-solo-create data-sw="del:${w.id}">Elimina</button></div>`).join('')}</div>` : '<p class="note">Nessuna scheda tua per ora: creane una dalla libreria.</p>'}
     ${past.length ? `<h2 style="font-size:18px;margin-top:18px">Schede del percorso precedente</h2><div class="tr-list">${past.map(w => `<button type="button" class="tr-it" data-w="${w.id}"><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi · puoi ancora eseguirla</small></span></button>`).join('')}</div>` : ''}
-    ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" data-logrow="${l.id}" style="flex-wrap:wrap"><span class="tr-ic">✓</span><span class="grow" style="flex:1 1 200px"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${logFeel(l).length ? ' · ' + esc(logFeel(l).join(' ')) : ''}</small></span>${logBtn(l)}</div>`).join('')}</div>` : ''}`;
+    ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" data-logrow="${l.id}" style="flex-wrap:wrap"><span class="tr-ic">✓</span><span class="grow" style="flex:1 1 200px"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${logFeel(l).length ? ' · ' + esc(logFeel(l).join(' ')) : ''}</small></span>${logBtn(l)}${window.SHARE ? `<button type="button" class="chip" data-share="${l.id}" aria-label="Condividi">Condividi</button>` : ''}</div>`).join('')}</div>` : ''}`;
     box.onclick = async e => {
+      const sh = e.target.closest('[data-share]'); if (sh) { const l = LOGS.find(x => x.id === +sh.dataset.share); if (l && window.SHARE) SHARE.open(l, LOGS); return; }
       const lo = logHit(e); if (lo) return openLogId(lo);
       const sw = e.target.closest('[data-sw]');
       if (sw) { const [a, id] = sw.dataset.sw.split(':');
@@ -1777,7 +1826,7 @@ function drawSession() {
       ${s.skip ? `<div class="trSkB" role="status" data-pt-keep><span class="grow"><b>⤼ Esercizio saltato.</b> Il coach lo vede nel report.</span><button type="button" class="chip" data-unskip="${k}">↩ Riprendi esercizio</button></div>` : ''}${specHtml(it,ex)}
       ${sg.why && !s.swapped ? `<div class="tr-sug">${esc(sg.why)}</div>` : ''}${correctionHtml(s.ex)}<div data-hx="${s.ex}" data-secs="${isSecs(it.reps)?1:0}">${histBlock(s.ex,isSecs(it.reps))}</div>
       ${(() => { const vid = video(ex); const tech = ex.notes || ''; /* r264: descrizione tecnica CoachPlus esatta (ex.notes); nota prescrizione separata nelle specifiche, mai accodata/duplicata */ const v = (vid || '<div class="tr-novid">▶<br>Video non disponibile per questo esercizio</div>') + `<div class="tr-note tr-tech"><b>Descrizione tecnica</b>\n${esc(tech || 'Descrizione tecnica non ancora inserita per questo esercizio.')}</div>`; const f = foldGet().includes(+s.ex); return `<button type="button" class="tr-fbt" data-fold="${s.ex}" aria-expanded="${!f}">${f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'}</button><div class="tr-fold"${f ? ' hidden' : ''}>${v}</div>`; })()}
-      ${todayHtml(it)}<table class="tr-sets"><tr><th>Serie</th><th>Kg</th><th>${isSecs(it.reps)?'Secondi':'Ripetizioni'}</th><th>Fatta</th></tr>${s.sets.map((x, j) => `<tr${S.guided&&!x.done&&s.sets.findIndex(y=>!y.done)===j?' class="tr-cur"':''}><td>${j + 1}</td><td><input data-i="${k}" data-j="${j}" data-f="load" value="${esc(x.load)}" inputmode="decimal"></td><td><input data-i="${k}" data-j="${j}" data-f="reps" value="${esc(x.reps)}" inputmode="numeric" placeholder="${esc(range(it.reps)[1] || '')}"></td><td><button type="button" class="chk ${x.done ? 'on' : ''}" data-i="${k}" data-j="${j}" data-done aria-label="Serie fatta"></button></td></tr>`).join('')}</table>${restRow(it)}
+      ${todayHtml(it)}<table class="tr-sets"><tr><th>Serie</th><th>Kg</th><th>${isSecs(it.reps)?'Secondi':'Ripetizioni'}</th><th>Fatta</th></tr>${s.sets.map((x, j) => `<tr${S.guided&&!x.done&&s.sets.findIndex(y=>!y.done)===j?' class="tr-cur"':''}><td>${j + 1}</td><td>${cpWrap(`<input data-i="${k}" data-j="${j}" data-f="load" value="${esc(x.load)}" inputmode="decimal" aria-label="Kg serie ${j + 1}">`)}</td><td>${cpWrap(`<input data-i="${k}" data-j="${j}" data-f="reps" value="${esc(x.reps)}" inputmode="numeric" placeholder="${esc(range(it.reps)[1] || '')}" aria-label="Ripetizioni serie ${j + 1}">`)}</td><td><button type="button" class="chk ${x.done ? 'on' : ''}" data-i="${k}" data-j="${j}" data-done aria-label="Serie fatta"></button></td></tr>`).join('')}</table>${restRow(it)}
       <div class="tr-row"><button type="button" class="chip" data-add="${k}">+ Serie</button>${alts.length || s.swapped ? `<select data-swap="${k}" style="max-width:240px;min-height:40px"><option value="">Cambia con alternativa…</option>${s.swapped ? `<option value="${it.ex}">↩ ${esc(orig.name)}</option>` : ''}${alts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}<label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label><button type="button" class="chip" data-th="${s.ex}">💬 Note e risposte${nN ? `<span class="tr-nb" data-note-badge="${s.ex}">${nN}</span>` : ''}</button></div>
       <div data-med="${k}">${medHtml(s.files, k, upsOf(draftKey(w.id), k))}</div>
       <input type="text" data-i="${k}" data-f="note" value="${esc(s.note)}" placeholder="Nota per il coach su questo esercizio (facoltativa)" style="margin-top:8px">
@@ -1786,7 +1835,7 @@ function drawSession() {
     <label for="trSN"><b>Note sull'intera sessione</b></label><textarea id="trSN" rows="3" placeholder="Scrivi qui il report generale per Davide: sensazioni, dolori, cosa è andato bene o male (facoltativo)">${esc(S.note)}</textarea>
     <div class="tr-row"><button type="button" class="btn" id="trEnd">Invia report e termina</button><button type="button" class="chip" id="trRst">Ricomincia</button></div></div>`;
   curS = { key: dKey, S, saveS };
-  hydrate(box); histRestore(); if (window.EXLIB && EXLIB.live) EXLIB.live(box); startGuidedTimer(S);
+  hydrate(box); cpPaint(box); histRestore(); if (window.EXLIB && EXLIB.live) EXLIB.live(box); startGuidedTimer(S);
   if (window.WARM && !det) WARM.bindClient(box, openW, w._wk || 0, id => exVideo(exById(id)));
   box.onclick = async e => {
     const t = e.target.closest('button'); if (!t) return;
@@ -1831,7 +1880,7 @@ function drawSession() {
       const rep=$('trReport'); if(rep)rep.innerHTML=`<div class="tr-report"><b>Report sessione</b><br>Tempo effettivo ${fmtDur(dur)} · totale ${fmtDur(wall)}${paused>59?' · pausa '+fmtDur(paused):''} · Esercizi completati ${exDone}/${S.items.length}${skipTxt(S)} · Serie ${done} · Volume ${vol} kg${feelList(S).length?'<br>Faccine: '+esc(feelList(S).join(' ')):''}${notes.length?'<br>Note: '+esc(notes.join(' · ')):''}${S.note?'<br>'+esc(S.note):''}<br><span data-reg-state>Invio al coach…</span></div>`;
       t.disabled = true; trEndW = w.id;
       try {
-        const data = logData(S);
+        const data = logData(S, w, wkN);
         const note=[dur?'Durata effettiva '+fmtDur(dur):'',wall>dur+59?'totale '+fmtDur(wall)+' (pausa '+fmtDur(paused)+')':'',S.firstStartedAt?'iniziato '+fmtWhen(S.firstStartedAt):'',S.lastResumedAt?'ripreso '+fmtWhen(S.lastResumedAt):'',vol?'Volume '+vol+' kg':'',data.some(x=>x.skipped)?'Saltati: '+data.filter(x=>x.skipped).map(x=>x.name||'Esercizio').join(', '):'',feelList(S).length?'Faccine: '+feelList(S).join(' '):'',S.note].filter(Boolean).join(' · ');
         const row = { workout_id: w.id, client_id: me.id, pro_id: prof.pro_id || me.id, name: w.weeks > 1 ? `${w.name} · sett. ${wkN + 1}` : w.name, data, feeling: S.feeling || null, note };
         const d=await q(sb.from('workout_logs').insert(row).select().single(),15000);

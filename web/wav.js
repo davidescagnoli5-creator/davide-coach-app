@@ -26,4 +26,29 @@
     return { b64: btoa(bin), mime: 'audio/wav', dur };
   }
   window.toWav = toWav;
+  /* r376 (Davide 02/01): il vocale deve suonare ovunque, come su WhatsApp.
+     Android registra webm/opus, che l'iPhone non riproduce; l'iPhone registra mp4/aac, che Android riproduce.
+     Quindi: si registra mp4 quando il dispositivo lo sa fare; se registra webm/ogg, prima dell'invio
+     si converte in WAV mono 16 kHz (riproducibile ovunque). Se la conversione fallisce si invia l'originale:
+     meglio un vocale che parte che uno perso. */
+  window.voiceMime = () => ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']
+    .find(t => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+  window.voiceBlob = async (blob, mime) => {
+    const m = String(mime || blob.type || '').split(';')[0];
+    const extOf = x => /mp4|aac|m4a/.test(x) ? 'm4a' : /ogg/.test(x) ? 'ogg' : /wav/.test(x) ? 'wav' : 'webm';
+    if (/mp4|aac|m4a|wav|mpeg/.test(m)) return { blob, mime: m === 'audio/m4a' ? 'audio/mp4' : m, ext: extOf(m), converted: false };
+    try {
+      const wv = await toWav(blob, 600, 16000);
+      const bin = atob(wv.b64), buf = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+      return { blob: new Blob([buf], { type: 'audio/wav' }), mime: 'audio/wav', ext: 'wav', converted: true };
+    } catch (e) { return { blob, mime: m || 'audio/webm', ext: extOf(m), converted: false }; }
+  };
+  /* Ripiego in riproduzione per i vocali vecchi (webm già in archivio): scarica, converte in WAV, restituisce un URL blob.
+     Usato dai lettori semplici (chat in finestra, note esercizio) che non hanno il ripiego della chat principale. */
+  window.voicePlayable = async src => {
+    const blob = await (await fetch(src)).blob();
+    const v = await window.voiceBlob(blob, blob.type);
+    return URL.createObjectURL(v.blob);
+  };
 })();
