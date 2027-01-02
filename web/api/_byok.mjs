@@ -50,31 +50,31 @@ export async function gatewayComplete(model, { system = '', messages, maxTokens 
 // solo per Dave e per il generatore dei piani (quality: true): le chat dei clienti restano su Gemma
 const APP_MODEL = () => String(process.env.APP_AI_MODEL || '').trim();
 
-export async function appComplete({ system, messages, json = false, maxTokens = 1200, ms = 0, science = true, quality = false, owner = false }) {
+export async function appComplete({ system, messages, json = false, maxTokens = 1200, ms = 0, science = true, showSources = true, quality = false, owner = false }) {
   const sci = await withScience(system, messages, { science }); system = sci.system;
   // owner: mai gateway a quota/costo, solo gratuito diretto+Cloudflare
-  if (quality && APP_MODEL() && !owner) { try { const r = await gatewayComplete(APP_MODEL(), { system: system + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : ''), messages, maxTokens, ms }); if (r.text) return { ...r, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }; } catch (e) { /* gateway non disponibile: Gemma come prima */ } }
+  if (quality && APP_MODEL() && !owner) { try { const r = await gatewayComplete(APP_MODEL(), { system: system + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : ''), messages, maxTokens, ms }); if (r.text) return { ...r, text: validateScienceText(r.text, sci.evidence, { showSources }), science: showSources ? sci.evidence : null }; } catch (e) { /* gateway non disponibile: Gemma come prima */ } }
   if (!hasGemini() && !(owner && hasOwnerFree())) throw noApp();
   const h = messages.slice(0, -1).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.content }));
   while (h.length && h[0].role === 'model') h.shift();
   const r = await gemini({ system, history: h, parts: [{ text: messages[messages.length - 1].content }], json, maxTokens, ms, ownerFree: !!owner });
-  return { text: validateScienceText(r.text, sci.evidence), model: r.model, source: 'app', science: sci.evidence };
+  return { text: validateScienceText(r.text, sci.evidence, { showSources }), model: r.model, source: 'app', science: showSources ? sci.evidence : null };
 }
 
 // messages: [{role:'user'|'assistant', content}] (ultimo = richiesta corrente)
 // budget (ms): tempo massimo complessivo. La AI personale (BYOK) ne usa al massimo la metà (max 45 s): se è lenta
 // (es. OpenRouter senza crediti che ripiega sui modelli gratuiti) si passa all'AI dell'app con il tempo che resta.
-export async function aiComplete(token, { system = '', messages, json = false, maxTokens = 1200, budget = 0, st = null, science = true, noFree = false, quality = false }) {
+export async function aiComplete(token, { system = '', messages, json = false, maxTokens = 1200, budget = 0, st = null, science = true, showSources = true, noFree = false, quality = false }) {
   const sci = await withScience(system, messages, { science }); system = sci.system;
   let byokError = ''; const t0 = Date.now();
   const plan = planOk(token).catch(() => false); // in parallelo con la Edge Function: niente attesa in fila quando si usa l'AI dell'app
   const ownerP = isOwner(token).catch(() => false); // owner: percorso AI gratuito dedicato, mai bloccato dalla quota condivisa
   const ownerEarly = await ownerP;
-  if (ownerEarly) return appComplete({ system, messages, json, maxTokens, science: false, quality, owner: true, ms: budget ? Math.max(8000, budget - (Date.now() - t0)) : 0 }).then(r => ({ ...r, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }));
+  if (ownerEarly) return appComplete({ system, messages, json, maxTokens, science: false, showSources, quality, owner: true, ms: budget ? Math.max(8000, budget - (Date.now() - t0)) : 0 }).then(r => ({ ...r, text: validateScienceText(r.text, sci.evidence, { showSources }), science: showSources ? sci.evidence : null }));
   try {
     if (st && st.byokSlow) throw new Error('skip'); // st: stato condiviso tra le chiamate di una stessa richiesta (AI personale già troppo lenta)
     const j = await edge(token, { action: 'complete', system, messages, json, maxTokens, science_done: !!sci.evidence || science === false, ...(noFree ? { no_free: true } : {}) }, budget ? Math.max(8000, Math.min(45000, Math.round(budget * 0.5))) : 100000);
-    if (j.route === 'byok' && j.text) return { text: validateScienceText(j.text, sci.evidence), model: 'byok/' + j.provider + '/' + j.model, source: 'byok', science: sci.evidence };
+    if (j.route === 'byok' && j.text) return { text: validateScienceText(j.text, sci.evidence, { showSources }), model: 'byok/' + j.provider + '/' + j.model, source: 'byok', science: showSources ? sci.evidence : null };
     if (j.route === 'blocked') throw blocked(j.reason || NO_AI_ACCESS);
     if (j.route === 'fallback' && j.byok_error) byokError = j.byok_error;
   } catch (e) {
@@ -84,7 +84,7 @@ export async function aiComplete(token, { system = '', messages, json = false, m
     // Edge BYOK non raggiungibile/non ancora attiva: si prosegue con l'AI dell'app come prima
   }
   if (st && byokError) st.byokError = byokError;
-  if (await plan) return appComplete({ system, messages, json, maxTokens, science: false, quality, owner: await ownerP, ms: budget ? Math.max(8000, budget - (Date.now() - t0)) : 0 }).then(r => ({ ...r, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }));
+  if (await plan) return appComplete({ system, messages, json, maxTokens, science: false, showSources, quality, owner: await ownerP, ms: budget ? Math.max(8000, budget - (Date.now() - t0)) : 0 }).then(r => ({ ...r, text: validateScienceText(r.text, sci.evidence, { showSources }), science: showSources ? sci.evidence : null }));
   throw blocked(byokError || NO_AI_ACCESS);
 }
 

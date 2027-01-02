@@ -154,6 +154,19 @@ const extra = () => () => ({
       return { ok: /Assegnato a \(1\)/.test(html) && /Gestisci \/ Dis-assegna/.test(html) && /data-psy-wids="501"/.test(html), html };
     });
     ok(psyCheck.ok, 'P0 Coach PLANSYNC: sezione Assegnato a cliccabile con Gestisci / Dis-assegna e unassignClient', psyCheck);
+    // 2c) Coach AI: LINKIFY rende cliccabili URL https:// e markdown [testo](url) senza XSS e senza overflow
+    const linkCheck = await pp.evaluate(() => {
+      if (typeof window.LINKIFY !== 'function') return { ok: false };
+      const h1 = window.LINKIFY('Ecco il link: https://drive.google.com/file/d/abc123/view. E [Apri video](https://drive.google.com/file/d/xyz/view) <script>alert(1)</script>');
+      return {
+        ok: h1.includes('href="https://drive.google.com/file/d/abc123/view"') &&
+            h1.includes('>Apri video</a>') &&
+            h1.includes('target="_blank"') &&
+            !h1.includes('<script>'),
+        h1
+      };
+    });
+    ok(linkCheck.ok, 'P0 Coach AI: LINKIFY converte URL Drive e markdown in link cliccabili sicuri', linkCheck);
     await pp.context().close();
   } finally {
     await b.close();

@@ -94,9 +94,14 @@ function stripInventedCitations(out){
   out=out.replace(/[ \t]{2,}/g,' ').replace(/ +([,.;:])/g,'$1').replace(/\(\s*\)/g,'');
   return out.trim();
 }
-export function validateScienceText(text='',ev){
+export function wantsSources(messages=[]){
+  const last=(messages.filter(m=>m.role==='user').slice(-1)[0]?.content||'').trim();
+  return /\b(fonti?|studi[o]?|ricerc[ha]e?|bibliografi[ae]|riferiment[oi]|citazion[ei]|pubmed|pmid|doi|evidenz[ae]\s+scientific[ae]|articoli?\s+scientific[oi]|paper|meta-?analisi)\b/i.test(last);
+}
+export function validateScienceText(text='',ev,opts={}){
+  const showSources=opts.showSources!==false;
   let out=stripInventedCitations(String(text||'')); out=out.replace(/\[S\d+(?:\s*,\s*S?\d+)+\]/g,m=>[...m.matchAll(/\d+/g)].map(x=>`[S${x[0]}]`).join(''));
-  if(!ev?.papers?.length) return out.replace(/\[S\d+\]/g,'');
+  if(!ev?.papers?.length || !showSources) return out.replace(/\s*\[S\d+\]/g,'').replace(/[ \t]{2,}/g,' ').replace(/ +([,.;:])/g,'$1').trim();
   const allowed=new Set(ev.papers.map((_,i)=>i+1));
   out=out.replace(/\[S(\d+)\]/g,(m,n)=>allowed.has(+n)?m:'');
   const json=out.trim().startsWith('{')||out.trim().startsWith('[');
