@@ -6,7 +6,19 @@
   const st = document.createElement('style');
   st.id = 'uxPolishCss';
   st.textContent = `
-/* P1.H Federica Dominizi: contrasto AA in tema scuro su Roadmap/Mappa e card */
+/* Fix universale dark mode (Federica Dominizi): --card non era definita in theme.js,
+   quindi var(--card, #fff) diventava bianco su testo bianco in Bilancia, Ritmo sonno-veglia, Roadmap, ecc. */
+:root {
+  --card: var(--bg);
+}
+/* P1.H Federica Dominizi: contrasto AA in tema scuro su Roadmap/Mappa, Bilancia e Ritmo sonno-veglia */
+.bzDet { background: var(--bg) !important; color: var(--ink) !important; }
+.bzWin .chip { background: var(--ice); color: var(--ink); border-color: var(--line); }
+.bzWin .chip.on { background: var(--blu) !important; color: #fff !important; border-color: var(--blu) !important; }
+.crQ > div { background: var(--bg) !important; color: var(--ink) !important; }
+.crQ label, .crQ h2, .crQ h3, .crQ p, .crQ b { color: var(--ink); }
+.crQ .crO, .crQ button.chip { background: var(--ice); color: var(--ink); border-color: var(--line); }
+.crQ .crO.on, .crQ input:checked + span { color: var(--ink); }
 html[data-theme="dark"] .mv3, html[data-theme="dark"] .mvCard, html[data-theme="dark"] .mvPhase,
 html[data-theme="dark"] .mvLeg, html[data-theme="dark"] .mvTip {
   color: #f1f5f9 !important;

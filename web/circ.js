@@ -42,7 +42,7 @@
 .crx .crSug b{display:block}.crx .crSug p{margin:4px 0;font-size:14px}.crx .crSug .note{font-size:13px}
 .crx .crSug.on{border-color:var(--blu);background:var(--ice,#e7f1fd)}
 .crx .crRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
-.crx .crPrev{font-size:13px;margin:6px 0 0;padding:6px 10px;border-radius:10px;background:var(--card,#fff);border:1px dashed var(--line)}
+.crx .crPrev{font-size:13px;margin:6px 0 0;padding:6px 10px;border-radius:10px;background:var(--card,var(--bg,#fff));border:1px dashed var(--line)}
 .crx .crPrev div{display:flex;justify-content:space-between;gap:10px}
 .crx .crHist{font-size:14px;max-height:260px;overflow:auto}.crx .crHist div{padding:5px 0;border-top:1px solid var(--line)}
 .crx .crDays{display:flex;gap:6px;flex-wrap:wrap}.crx .crDays label{display:inline-flex;align-items:center;gap:4px;border:1.5px solid var(--line);border-radius:99px;padding:4px 10px;font-size:14px;cursor:pointer}
@@ -52,7 +52,7 @@
 .crx label.crL{display:block;margin:8px 0 4px;font-size:14px;font-weight:600}
 .crx details{margin-top:12px}.crx details summary{cursor:pointer;font-weight:600}
 .crQ{position:fixed;inset:0;z-index:2000;background:rgba(8,14,24,.45);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px calc(24px + var(--sab,0px))}
-.crQ>div{background:var(--card,#fff);color:var(--ink);border-radius:18px;max-width:620px;width:100%;padding:18px 18px 14px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.crQ>div{background:var(--card,var(--bg,#fff));color:var(--ink);border-radius:18px;max-width:620px;width:100%;padding:18px 18px 14px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .crQ h3{margin:0 0 4px}.crQ .q{margin:14px 0}.crQ .q>b{display:block;margin-bottom:6px;font-size:15px}
 .crQ .o{display:flex;flex-direction:column;gap:6px}.crQ .o label{display:flex;gap:8px;align-items:center;border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;cursor:pointer;font-size:15px}
 .crQ .o label:has(input:checked){border-color:var(--blu);background:var(--ice,#e7f1fd)}
