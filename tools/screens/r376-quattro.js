@@ -8,7 +8,9 @@ const W = { id: 77, client_id: CL0, pro_id: PRO, name: 'Spalle e Braccia', creat
 const LOG = () => ({ id: 2690, client_id: CL0, pro_id: PRO, workout_id: 77, name: W.name, done_at: new Date(Date.now() - 36e5).toISOString(), seen_at: null, feeling: null, note: 'Volume 720 kg',
   data: [{ ex: 1, name: 'Panca piana con bilanciere', swapped: false, note: '', files: [], sets: [{ load: 40, reps: 8, done: true }, { load: 40, reps: 7, done: true }] }] });
 async function open(b, origin, w, role) {
-  const p = await page(b, { role, w, h: w < 500 ? 844 : 900, mobile: w < 500, extra: () => ({ messages: [], workouts: [W], workout_logs: [LOG()], exercise_notes: [], notifications: [
+  const p = await page(b, { role, w, h: w < 500 ? 844 : 900, mobile: w < 500, extra: () => ({ messages: [], workouts: [W], workout_logs: [LOG()], exercise_notes: [
+      { id: 601, client_id: CL0, pro_id: PRO, exercise_id: 1, sender: PRO, body: 'Torace aperto, gomiti leggermente in avanti.', file_path: null, created_at: new Date(Date.now() - 2 * 864e5).toISOString(), read_at: new Date().toISOString() },
+      { id: 602, client_id: CL0, pro_id: PRO, exercise_id: 1, sender: PRO, body: '', file_path: 'x/vocale.webm', file_name: 'Vocale 0:12', file_type: 'audio/webm', created_at: new Date(Date.now() - 9 * 864e5).toISOString(), read_at: new Date().toISOString() }], notifications: [
       { id: 501, user_id: CL0, type: 'piani', title: 'Nuova scheda pronta', body: '', url: '#allenamento', created_at: new Date().toISOString(), read_at: null },
       { id: 502, user_id: CL0, type: 'piani', title: 'Piano aggiornato', body: '', url: '#nutrizione', created_at: new Date().toISOString(), read_at: null },
       { id: 503, user_id: CL0, type: 'piani', title: 'Avviso vecchio', body: '', url: '#oggi', created_at: new Date().toISOString(), read_at: new Date().toISOString() }] }) });
@@ -96,7 +98,31 @@ async function notif(b, origin, w, role) {
   const errs = (p._errs || []).filter(e => !/realtime|postgres_changes/.test(e)); ok(!errs.length, T + 'nessun errore JS', errs);
   await p.context().close();
 }
+
+async function storicoVideo(b, origin, w) {
+  const T = 'storico/video cliente ' + w + ': ', p = await open(b, origin, w, 'client');
+  await p.evaluate(() => sessionStorage.setItem('trOpen', JSON.stringify({ w: 77, y: 0 }))); await p.reload(); await p.waitForTimeout(2800);
+  await p.locator('#tr [data-ek="0"]').first().click(); await p.waitForTimeout(900);
+  const t = await p.locator('#tr .tr-ex[data-k="0"]').innerText();
+  ok(/Commenti e vocali del coach/.test(t) && /Torace aperto/.test(t) && /Settimana del/.test(t), T + 'storico esercizio con commenti coach per settimana', t.slice(0, 400));
+  ok(await p.locator('#tr .tr-hist-coach .tr-vp').count() === 1, T + 'vocale del coach riproducibile nello storico');
+  await p.screenshot({ path: `${OUT}/r376-storico-${w}.png` });
+  ok(await p.locator('#tr [data-fold]').count() >= 1, T + 'prima dell\'esecuzione video/tecnica come oggi');
+  const load0 = '#tr input[data-i="0"][data-j="0"][data-f="load"]';
+  await p.fill(load0, '41');
+  const start = p.locator('#trStart, [data-sess-start]').first();
+  if (await start.count()) { await start.click(); await p.waitForTimeout(900); }
+  ok(await p.locator('#tr [data-vtech="0"]').count() === 1, T + 'in esecuzione video/tecnica chiusi con tasto finestrella');
+  ok(await p.locator('#tr .tr-fold:visible').count() === 0, T + 'video/descrizione non aperti di default in esecuzione');
+  await p.locator('#tr [data-vtech="0"]').click(); await p.waitForTimeout(700);
+  ok(await p.locator('.tr-ov .tr-tech').count() >= 1, T + 'finestrella con descrizione tecnica aperta');
+  await p.screenshot({ path: `${OUT}/r376-finestrella-${w}.png` });
+  await p.locator('.tr-ov [data-x]').first().click(); await p.waitForTimeout(400);
+  ok(await p.inputValue(load0) === '41', T + 'chiusa la finestrella, valori inseriti intatti');
+  const errs = (p._errs || []).filter(e => !/realtime|postgres_changes/.test(e)); ok(!errs.length, T + 'nessun errore JS', errs);
+  await p.context().close();
+}
 (async () => { fs.mkdirSync(OUT, { recursive: true }); const srv = await serve(9300 + Math.floor(Math.random() * 90)); const origin = `http://localhost:${srv.address().port}`; const b = await chromium.launch();
-  try { await client(b, origin, 390); await client(b, origin, 1440); await pro(b, origin, 390); await pro(b, origin, 1440); await voice(b, origin); await notif(b, origin, 390, 'client'); await notif(b, origin, 1440, 'client'); await notif(b, origin, 390, 'pro'); await notif(b, origin, 1440, 'pro'); }
+  try { await client(b, origin, 390); await client(b, origin, 1440); await pro(b, origin, 390); await pro(b, origin, 1440); await voice(b, origin); await notif(b, origin, 390, 'client'); await notif(b, origin, 1440, 'client'); await notif(b, origin, 390, 'pro'); await notif(b, origin, 1440, 'pro'); await storicoVideo(b, origin, 390); await storicoVideo(b, origin, 1440); }
   catch (e) { ok(false, 'eccezione ' + e.message.split('\n').slice(0, 5).join(' ')); }
   await b.close(); srv.close(); console.log(fail ? fail + ' controlli falliti' : 'tutto ok'); process.exit(fail ? 1 : 0); })();
