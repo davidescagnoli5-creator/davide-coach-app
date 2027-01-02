@@ -31,10 +31,10 @@ const dels = p => p.evaluate(() => [...document.querySelectorAll('#gMs [data-gde
 (async () => {
   const s = await serve(0), origin = `http://127.0.0.1:${s.address().port}`, b = await chromium.launch(), J = [], go = f => J.push(f());
   for (const w of [390, 1440]) go(async () => { const T = `coach ${w}: `, p = await mk(b, 'pro', w); await p.goto(`${origin}/#messaggi`); await open(p); await p.waitForTimeout(400);
-    ok(await dels(p) === '2,3,5', T + 'elimina su ogni vocale, non su testi e foto', await dels(p));
+    ok(await dels(p) === '1,2,3,4,5', T + 'moderazione coach: elimina su ogni messaggio, anche testi e foto altrui (Davide 02/01)', await dels(p));
     const box = await p.locator('[data-gdel="5"]').boundingBox(), v = p.viewportSize(); ok(box.x >= 0 && box.x + box.width <= v.width && box.height >= 24, T + 'tasto dentro lo schermo e toccabile', JSON.stringify(box));
     await p.screenshot({ path: `${OUT}/vocali-gruppo-${w}.png` });
-    await p.fill('#gT', 'testo a metà'); await p.click('[data-gdel="5"]'); await p.waitForSelector('.plO [data-c="ok"]'); const t = await p.innerText('.plO'); ok(/Eliminare questo vocale per tutti\?/.test(t) && /Community/.test(t) && !/altri allegati/.test(t), T + 'chiede conferma', t);
+    await p.fill('#gT', 'testo a metà'); await p.click('[data-gdel="5"]'); await p.waitForSelector('.plO [data-c="ok"]'); const t = await p.innerText('.plO'); ok(/Eliminare questo messaggio per tutti\?/.test(t) && /Community/.test(t) && !/altri allegati/.test(t), T + 'chiede conferma', t);
     await p.screenshot({ path: `${OUT}/vocali-gruppo-conferma-${w}.png` });
     await p.click('.plO [data-c="no"]'); await p.waitForTimeout(200); ok(!p._c.del.length && await ids(p) === '1,2,3,4,5', T + 'Annulla non elimina');
     await p.click('[data-gdel="5"]'); await p.click('.plO [data-c="ok"]'); await p.waitForFunction(() => !document.querySelector('[data-gmsg="5"]')); await p.waitForTimeout(500);
@@ -42,12 +42,12 @@ const dels = p => p.evaluate(() => [...document.querySelectorAll('#gMs [data-gde
     ok(p._c.files.join() === `${PRO}/${PRO}/dav.webm`, T + 'il suo file viene tolto', p._c.files.join());
     ok(await p.inputValue('#gT') === 'testo a metà', T + 'il testo a metà resta');
     ok(/📷 Foto/.test(await p.evaluate(() => document.querySelector('[data-gp="s:18"]').textContent)), T + 'l\'elenco mostra il messaggio prima');
-    await p.click('[data-gdel="2"]'); ok(/vocale di Luca Neri/.test(await p.innerText('.plO')), T + 'vocale altrui: la conferma dice di chi è'); await p.click('.plO [data-c="ok"]'); await p.waitForFunction(() => !document.querySelector('[data-gmsg="2"]')); await p.waitForTimeout(400);
-    ok(p._c.files.length === 1, T + 'il file caricato da un altro non si tocca', p._c.files.join());
+    await p.click('[data-gdel="2"]'); ok(/messaggio di Luca Neri/.test(await p.innerText('.plO')), T + 'messaggio altrui: la conferma dice di chi è'); await p.click('.plO [data-c="ok"]'); await p.waitForFunction(() => !document.querySelector('[data-gmsg="2"]')); await p.waitForTimeout(400);
+    ok(p._c.files.length === 2, T + 'moderazione: anche il file altrui viene tolto, niente resta accessibile', p._c.files.join());
     await p.reload(); await open(p); ok(await ids(p) === '1,3,4', T + 'dopo la ricarica non torna', await ids(p));
     ok(!(p._errs || []).length, T + 'nessun errore', (p._errs || []).join(' | ')); await p.context().close(); });
   go(async () => { const T = 'cliente: ', p = await mk(b, 'client', 390); await p.goto(`${origin}/#messaggi`); await open(p); await p.waitForTimeout(400);
-    ok(await dels(p) === '3', T + 'elimina solo sul proprio vocale', await dels(p));
+    ok(await dels(p) === '3', T + 'cliente: elimina solo sul proprio messaggio, mai altrui', await dels(p));
     await p.click('[data-gdel="3"]'); await p.click('.plO [data-c="ok"]'); await p.waitForFunction(() => !document.querySelector('[data-gmsg="3"]')); await p.waitForTimeout(400);
     ok(p._c.del.join() === '3' && p._c.files.join() === `${PRO}/${CL(0)}/ale.webm`, T + 'eliminato con il suo file', p._c.files.join());
     ok(!(p._errs || []).length, T + 'nessun errore', (p._errs || []).join(' | ')); await p.context().close(); });
