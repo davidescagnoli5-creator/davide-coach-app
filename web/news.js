@@ -11,7 +11,7 @@ const I='/img/novita/';
    Una voce senza immagini non compare più come pop-up: resta in «Novità precedenti». Controllo: tools/screens/pop-messaggi.js */
 const NEWS=[
 {id:'r379fp',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
- {a:'pro',h:'Sezione «Assegnato a» cliccabile con Dis-assegna su ogni programma',t:'Su ogni programma (Allenamento, Alimentazione e Integrazione) trovi la barra «Assegnato a (N) · Gestisci / Dis-assegna»: cliccandola vedi tutti i clienti assegnati e puoi dis-assegnare singoli clienti o tutti in un colpo solo (senza perdere lo storico). Corretto anche «Mostra tutti i programmi» del singolo cliente.',img:I+'r379-prescritto-reale.jpg',alt:'Barra Assegnato a con pulsante Gestisci e Dis-assegna'},
+ {a:'pro',h:'Sezione «Assegnato a» cliccabile con Dis-assegna su ogni programma',t:'Su ogni programma (Allenamento, Alimentazione e Integrazione) trovi la barra «Assegnato a (N) · Gestisci / Dis-assegna»: cliccandola vedi tutti i clienti assegnati e puoi dis-assegnare singoli clienti o tutti in un colpo solo (senza perdere lo storico). Corretto anche «Mostra tutti i programmi» del singolo cliente.',img:I+'r378-assegna-sync.jpg',alt:'Barra Assegnato a con pulsante Gestisci e Dis-assegna'},
  {a:'pro',h:'Prescritto reale nei dettagli degli allenamenti completati',t:'Quando apri un allenamento svolto da un cliente (anche sedute precedenti), la colonna PRESCRITTO ora recupera automaticamente la scheda reale assegnata (serie, ripetizioni, carico, RIR/RPE e note) a confronto diretto con FATTO.',img:I+'r379-prescritto-reale.jpg',alt:'Dettaglio allenamento coach con Prescritto reale e Fatto'},
  {a:'pro',h:'Vocali compatibili su ogni dispositivo (MP4 / WAV 16 kHz)',t:'I messaggi vocali registrati da telefono o computer (chat diretta, gruppi, finestra chat e note esercizio) ora vengono convertiti automaticamente in formato universale sul dispositivo di chi registra, così si riascoltano sempre senza blocchi.',img:I+'r379-vocali-universali.jpg',alt:'Chat con messaggio vocale riproducibile su ogni dispositivo'},
  {a:'client',h:'«Aggiungi pasto» ora apre una finestra comoda in app',t:'Quando aggiungi un pasto extra in Alimentazione non compare più il riquadro di sistema del telefono: si apre una finestrella chiara in app (in tema chiaro e scuro) per scrivere il nome del pasto, con controllo duplicati.',img:I+'r379-aggiungi-pasto.jpg',alt:'Finestra in-app Aggiungi pasto in Alimentazione'},
@@ -223,7 +223,7 @@ function pointsFor(n,role,owner){
 }
 function seenKey(n,role){return n.id+':'+role+(role==='pro'&&n.proBoth?':both':'')}
 function visible(n,role,owner){return pointsFor(n,role,owner).length>0}
-async function seen(n,role){const d=dc();const k=seenKey(n,role);try{localStorage.setItem('newsSeen:'+k,'1')}catch(e){} if(d.sb&&d.me&&d.prof){const p=Object.assign({},d.prof.prefs||{});p.newsSeen=[...new Set([...(p.newsSeen||[]),k])];d.prof.prefs=p;await d.sb.from('profiles').update({prefs:p}).eq('id',d.me.id)}}
+async function seen(n,role){const d=dc();const idx=NEWS.indexOf(n);const keys=(idx>=0?NEWS.slice(idx):[n]).map(x=>seenKey(x,role));keys.forEach(k=>{try{localStorage.setItem('newsSeen:'+k,'1')}catch(e){}});if(d.sb&&d.me&&d.prof){const p=Object.assign({},d.prof.prefs||{});p.newsSeen=[...new Set([...(p.newsSeen||[]),...keys])];d.prof.prefs=p;await d.sb.from('profiles').update({prefs:p}).eq('id',d.me.id)}}
 function isSeen(n,role,done){
  const k=seenKey(n,role);if(done.has(k))return true;
  try{if(localStorage.getItem('newsSeen:'+k))return true}catch(e){}
@@ -238,7 +238,7 @@ const safeHref=u=>/^(#[a-z]|https:\/\/app-salute-davide\.vercel\.app\/#)/.test(S
 const off=()=>{try{return !!localStorage.getItem('dc-no-popups')}catch(e){return false}};
 const hasImg=(n,role,owner)=>!!n.img||pointsFor(n,role,owner).some(x=>safeImg(x.img));
 let doneFor=null; /* un aggiornamento per apertura: poi tocca ai messaggi del coach (planmsg.js, coachpop.js) */
-function next(d){const role=roleOf(d),owner=isOwner(d),done=new Set([...(((d.prof.prefs||{}).newsSeen)||[])]);const latest=NEWS.find(x=>visible(x,role,owner)&&hasImg(x,role,owner));return latest&&!isSeen(latest,role,done)?latest:null}
+function next(d){const role=roleOf(d),owner=isOwner(d),done=new Set([...(((d.prof.prefs||{}).newsSeen)||[])]);return NEWS.find(x=>visible(x,role,owner)&&hasImg(x,role,owner)&&!isSeen(x,role,done))}
 /* vero finché c'è (o sta per comparire) il pop-up degli aggiornamenti: i messaggi del coach aspettano la sua chiusura */
 function busy(){if(document.getElementById('dcNews'))return true;const d=dc();if(!d.prof||!d.me||off())return false;if(annWait())return true;if(doneFor===d.me.id)return false;return !!next(d)}
 function pointsHtml(n,role,owner){
