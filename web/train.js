@@ -90,7 +90,16 @@ body.tr-fsx .tabs{display:none!important}
 .tr-pl span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:68px;height:68px;border-radius:50%;background:rgba(11,13,18,.72);color:var(--tx-onacc,#fff);font-size:28px;display:grid;place-items:center;padding-left:5px}
 #tr table.tr-sets{border-collapse:collapse;width:100%;max-width:520px;font-size:15px}
 #tr table.tr-sets td,#tr table.tr-sets th{padding:5px 6px;text-align:left;border-bottom:1px solid var(--line)}
-#tr table.tr-sets input{min-height:40px;padding:6px 8px;font-size:16px;width:90px}
+#tr table.tr-sets input,.trLg table.tr-sets input{min-height:40px;padding:6px 8px;font-size:16px;width:90px;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.tr-pvf{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0 8px;background:var(--ice);font-size:14px;line-height:1.45}
+.tr-pvf-row{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;margin:2px 0}
+.tr-pvf-tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:2px 7px;border-radius:99px;background:var(--bg);border:1px solid var(--line);margin-right:4px}
+.tr-pvf-tag.ok{border-color:#2e7d32;color:#2e7d32}.tr-pvf-tag.warn{border-color:#c28a12;color:#9a6b00}
+#tr .tr-hist-wk{display:inline-block;font-size:12px;font-weight:700;color:var(--blu);background:var(--ice);border-radius:99px;padding:2px 8px;margin-left:6px}
+#tr .tr-hist-coach{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);display:grid;gap:8px}
+#tr .tr-hist-cn{background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--blu);border-radius:10px;padding:8px 10px;font-size:14px}
+#tr .tr-hist-cn.me{border-left-color:var(--mut)}
+#tr .tr-hist-cn small{display:block;color:var(--mut);font-size:12px;margin-bottom:3px}
 /* r367 (Tiziano 30/12): sul telefono la tabella sta tutta nello schermo, «Fatta» compresa, anche con i caratteri ingranditi */
 .tr-sets .chk{position:relative}.tr-sets .chk::before{content:"";position:absolute;inset:-11px -10px}
 @media(max-width:700px){#tr table.tr-sets td,#tr table.tr-sets th,.trLg table.tr-sets td,.trLg table.tr-sets th{padding:6px 4px}#tr table.tr-sets th:nth-child(2),#tr table.tr-sets th:nth-child(3),.trLg table.tr-sets th:nth-child(2),.trLg table.tr-sets th:nth-child(3){width:36%;overflow-wrap:anywhere}#tr table.tr-sets input,.trLg table.tr-sets input{width:100%!important;max-width:100%;min-width:0;box-sizing:border-box}.tr-sets .chk{width:32px;height:32px}}
@@ -492,12 +501,73 @@ async function setSeen(l, seen) {
   if (r.error) { l.seen_at = was; draw(); toast('Non salvato: ' + r.error.message); return; }
   try { dispatchEvent(new CustomEvent('dc-logseen', { detail: { id: l.id, seen_at: l.seen_at } })); } catch (e) {}
 }
+/* r377: confronto chiaro prescritto vs fatto nella vista del professionista (serie, ripetizioni, peso, RIR/RPE, note) */
+const wkCache = {};
+function itemForWeek(it, wkIdx) {
+  if (!it) return null;
+  const x = it.weeks && it.weeks[wkIdx];
+  if (!x) return it;
+  return { ...it, sets: x.sets != null && x.sets !== '' ? x.sets : it.sets, reps: x.reps != null && x.reps !== '' ? x.reps : it.reps,
+    load: x.load != null && x.load !== '' ? x.load : it.load, rpe: x.rpe != null && x.rpe !== '' ? x.rpe : it.rpe,
+    rir: x.rir != null && x.rir !== '' ? x.rir : it.rir,
+    rest: x.rest !== '' && x.rest != null ? x.rest : it.rest, pct: x.pct !== '' && x.pct != null ? x.pct : it.pct,
+    note: x.note && x.note !== 'Scarico' ? (it.note ? it.note + ' · ' : '') + x.note : it.note };
+}
+function prescSummary(it) {
+  if (!it) return '';
+  const parts = [];
+  if (it.sets || it.reps) parts.push(`${it.sets || '–'} × ${it.reps || '–'}`);
+  if (it.load !== '' && it.load != null) parts.push(`${it.load} kg`);
+  if (it.rir !== '' && it.rir != null) parts.push(`RIR ${it.rir}`);
+  if (it.rpe !== '' && it.rpe != null) parts.push(`RPE ${it.rpe}`);
+  if (it.pct !== '' && it.pct != null) parts.push(`${it.pct}%`);
+  if (it.tut) parts.push(`TUT ${it.tut}`);
+  if (it.rest) parts.push(`Rec ${it.rest}s`);
+  return parts.join(' · ');
+}
+function renderLogExercises(l, wk) {
+  const settM = /\bsett\. (\d+)\s*$/i.exec(String(l.name || ''));
+  const wkIdx = settM ? Math.max(0, +settM[1] - 1) : 0;
+  const wItems = wk && Array.isArray(wk.items) ? wk.items : [];
+  const pbList = doneRecords(LOGS)[l.id] || [];
+  return (l.data || []).map((x, idx) => {
+    const rawIt = (wItems[idx] && (+wItems[idx].ex === +x.ex || x.swapped)) ? wItems[idx] : wItems.find(i => +i.ex === +x.ex) || null;
+    const it = rawIt ? itemForWeek(rawIt, wkIdx) : null;
+    const pTxt = prescSummary(it);
+    const doneSets = (x.sets || []).filter(s => s.done);
+    const pSets = it ? +it.sets || 0 : 0;
+    const hasRir = !!(it && (it.rir !== '' && it.rir != null || it.rpe !== '' && it.rpe != null)) || (x.sets || []).some(s => s && (s.rir != null && s.rir !== '' || s.rpe != null && s.rpe !== ''));
+    const pCell = it ? `${it.load !== '' && it.load != null ? it.load + ' kg × ' : ''}${it.reps || '–'}` : '–';
+    const pRir = it ? (it.rir !== '' && it.rir != null ? 'RIR ' + it.rir : it.rpe !== '' && it.rpe != null ? 'RPE ' + it.rpe : '') : '';
+    const doneSum = doneSets.length ? doneSets.map(s => `${s.load !== '' && s.load != null ? s.load + ' kg × ' : ''}${s.reps !== '' && s.reps != null ? s.reps : '–'}${s.rir != null && s.rir !== '' ? ' (RIR ' + s.rir + ')' : ''}`).join(', ') : 'nessuna serie completata';
+    const stCls = x.skipped ? 'warn' : (pSets && doneSets.length >= pSets ? 'ok' : pSets && doneSets.length < pSets ? 'warn' : '');
+    const stLbl = x.skipped ? 'Saltato' : pSets ? `${doneSets.length}/${pSets} serie` : `${doneSets.length} serie`;
+    const pvf = `<div class="tr-pvf" data-pvf>
+      <div class="tr-pvf-row"><span class="tr-pvf-tag">Prescritto</span><span>${pTxt ? esc(pTxt) : (wk === undefined ? 'Carico prescrizione…' : 'Non disponibile')}</span></div>
+      ${it && it.note ? `<div class="tr-pvf-row"><small style="color:var(--mut)"><b>Nota prescritta:</b> ${esc(it.note)}</small></div>` : ''}
+      <div class="tr-pvf-row"><span class="tr-pvf-tag ${stCls}">Fatto (${esc(stLbl)})</span><span>${esc(doneSum)}</span></div>
+    </div>`;
+    return `<div style="margin-top:14px"><b>${pbList.includes(x.ex) ? '🏆 ' : ''}${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}${skTag(x)}${pvf}<table class="dt"><tr><th>Serie</th>${it ? '<th>Prescritto</th>' : ''}<th>Kg</th><th>Rip.</th>${hasRir ? '<th>RIR/RPE</th>' : ''}<th></th></tr>${(x.sets || []).map((s, i) => `<tr><td>${i + 1}</td>${it ? `<td style="color:var(--mut)">${esc(pCell)}</td>` : ''}<td>${esc(s.load ?? '')}</td><td>${esc(s.reps ?? '')}</td>${hasRir ? `<td>${esc(s.rir != null && s.rir !== '' ? 'RIR ' + s.rir : s.rpe != null && s.rpe !== '' ? 'RPE ' + s.rpe : pRir)}</td>` : ''}<td>${s.done ? '✓' : '—'}</td></tr>`).join('')}</table>${x.note ? `<div class="tr-note"><b>Nota cliente:</b> ${esc(x.note)}</div>` : ''}${prevHtml(x)}${medHtml(x.files)}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">${'Note e risposte su questo esercizio'}${noteBadge(x.ex,l.client_id)}</button></div>`;
+  }).join('');
+}
 async function logDetail(id, from) { // from: {parent, ex} quando si apre da una notifica, con il programma del cliente sotto (r375)
   const l = LOGS.find(x => x.id === id); if (!l) return;
+  let wk = l.workout_id ? (WK.find(w => +w.id === +l.workout_id) || wkCache[l.workout_id]) : null;
+  const needWk = !wk && !!l.workout_id;
   const o = overlay(`${from && from.parent ? '<button type="button" class="chip trBack" data-x>‹ Programma completo</button>' : ''}<h2>${esc(clName(l.client_id))} · ${esc(l.name)}</h2><p class="note">${fmtD(l.done_at)}${logFeel(l).length ? ' · faccine ' + esc(logFeel(l).join(' ')) : ''}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</p>${l.note ? `<div class="tr-pr">${esc(l.note)}</div>` : ''}
-    ${(l.data || []).map(x => `<div style="margin-top:12px"><b>${(doneRecords(LOGS)[l.id] || []).includes(x.ex) ? '🏆 ' : ''}${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}${skTag(x)}<table class="dt"><tr><th>Serie</th><th>Kg</th><th>Rip.</th><th></th></tr>${(x.sets || []).map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.load ?? '')}</td><td>${esc(s.reps ?? '')}</td><td>${s.done ? '✓' : ''}</td></tr>`).join('')}</table>${x.note ? `<div class="tr-note">${esc(x.note)}</div>` : ''}${prevHtml(x)}${medHtml(x.files)}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">${'Note e risposte su questo esercizio'}${noteBadge(x.ex,l.client_id)}</button></div>`).join('')}
+    <div data-log-ex>${renderLogExercises(l, needWk ? undefined : wk)}</div>
     <div class="tr-ft"><button type="button" class="chip" data-unseen title="Torna tra gli allenamenti da vedere, con il numero sulla voce">Segna come non visualizzato</button><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button></div>`);
   hydrate(o);
+  if (needWk) {
+    q(sb.from('workouts').select('id,name,items,weeks,start_date,note').eq('id', l.workout_id).maybeSingle(), 10000).then(r => {
+      wkCache[l.workout_id] = r || null;
+      const hostEx = o.isConnected && o.querySelector('[data-log-ex]');
+      if (hostEx) { hostEx.innerHTML = renderLogExercises(l, r || null); hydrate(hostEx); }
+    }, () => {
+      const hostEx = o.isConnected && o.querySelector('[data-log-ex]');
+      if (hostEx) { hostEx.innerHTML = renderLogExercises(l, null); hydrate(hostEx); }
+    });
+  }
   o.addEventListener('click', async e => {
     if (e.target.closest('[data-unseen]')) { o.remove(); setSeen(l, false); return; }
     if (e.target.closest('[data-x]')) o.remove(); const b = e.target.closest('[data-th]'); if (b) { const [c, x] = b.dataset.th.split('|'); thread(c, +x, o); } }); // r236: l'allenamento resta sotto, nascosto, e torna com'era chiudendo le note
@@ -645,6 +715,28 @@ async function openLogId(id) {
   if (!l) { try { l = await q(sb.from('workout_logs').select('*').eq('id', +id).eq('client_id', me.id).maybeSingle()); } catch (e) {} }
   if (l) openLog(l); else toast('Non trovo questo allenamento');
 }
+/* r377: normalizzazione copia/incolla su peso e ripetizioni (funziona anche con "80 kg", "72,5", "12 rip" da telefono/PC) */
+function cleanNumPaste(raw, field) {
+  const s = String(raw || '').trim(); if (!s) return '';
+  if (field === 'load') {
+    const m = s.match(/-?\d+(?:[.,]\d+)?/);
+    return m ? m[0] : s;
+  }
+  const m = s.match(/\d+(?:\s*[-–]\s*\d+)?/);
+  return m ? m[0].replace(/\s+/g, '') : s;
+}
+function handleNumPaste(e, onVal) {
+  const t = e.target; if (!t || (t.dataset.f !== 'load' && t.dataset.f !== 'reps')) return;
+  const raw = (e.clipboardData || window.clipboardData) && (e.clipboardData || window.clipboardData).getData('text');
+  if (raw == null) return;
+  const cleaned = cleanNumPaste(raw, t.dataset.f);
+  if (cleaned === raw.trim()) return; // valore già pulito: lascia il comportamento nativo (oninput salverà)
+  e.preventDefault();
+  const st = t.selectionStart != null ? t.selectionStart : t.value.length, en = t.selectionEnd != null ? t.selectionEnd : t.value.length;
+  t.value = t.value.slice(0, st) + cleaned + t.value.slice(en);
+  try { t.setSelectionRange(st + cleaned.length, st + cleaned.length); } catch (err) {}
+  onVal(t);
+}
 function openLog(l) {
   const dk = 'trLogEd:' + l.id, key = 'log:' + l.id, str = v => v == null ? '' : String(v);
   const base = (l.data || []).map(x => ({ note: str(x.note), sets: (x.sets || []).map(s => ({ load: str(s.load), reps: str(s.reps), done: !!s.done })) }));
@@ -661,7 +753,7 @@ function openLog(l) {
       <div data-med="${k}" data-logmed="${key}"></div>
       <textarea rows="2" data-k="${k}" data-f="note" placeholder="Nota su questo esercizio" aria-label="Nota su questo esercizio">${esc(E.items[k].note)}</textarea>${prevHtml(x)}</section>`).join('')}
     <section class="trLx"><h3>Aggiungi qualcosa sull'intero allenamento</h3><textarea rows="2" data-ladd-note placeholder="Si aggiunge in fondo al report già inviato" aria-label="Aggiunta al report">${esc(E.add)}</textarea></section>
-    <div class="tr-ft trLf"><span class="note" data-lst role="status"></span><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn" data-lsave>Salva modifiche</button></div></div>`);
+    <div class="tr-ft trLf"><span class="note" data-lst role="status"></span><span style="flex:1"></span>${window.SHARE ? '<button type="button" class="chip" data-lshare>📤 Condividi</button>' : ''}<button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn" data-lsave>Salva modifiche</button></div></div>`);
   const st = o.querySelector('[data-lst]'), sv = o.querySelector('[data-lsave]');
   const ui = () => { sv.disabled = !dirty(); st.textContent = dirty() ? 'Modifiche da salvare' : ''; };
   o.querySelectorAll('[data-logmed]').forEach(el => { el._paint = () => { el.innerHTML = medHtml(((l.data || [])[+el.dataset.med] || {}).files, null, upsOf(key, +el.dataset.med)); hydrate(el); }; el._paint(); });
@@ -670,10 +762,12 @@ function openLog(l) {
   const mo = new MutationObserver(() => { if (o.isConnected) return; mo.disconnect(); if (!saved && dirty()) toast('Modifiche non ancora inviate: le ritrovi riaprendo questo allenamento'); if (!openW && !box.hidden) { const y = scrollY; drawClient(); scrollTo(0, y); } });
   mo.observe(document.body, { childList: true });
   o.addEventListener('input', e => { const t = e.target; if (t.dataset.laddNote != null) E.add = t.value; else if (t.dataset.f === 'note') E.items[+t.dataset.k].note = t.value; else if (t.dataset.f) E.items[+t.dataset.k].sets[+t.dataset.j][t.dataset.f] = t.value; else return; keep(); });
+  o.addEventListener('paste', e => handleNumPaste(e, t => { E.items[+t.dataset.k].sets[+t.dataset.j][t.dataset.f] = t.value; keep(); }));
   o.addEventListener('change', e => { const x = e.target; if (x.dataset.upf == null || !x.files.length) return; const k = +x.dataset.upf, fs = [...x.files]; x.value = ''; sendMedia(fs, { key, k, ex: l.data[k].ex, workout_id: l.workout_id, log: l }); });
   o.addEventListener('click', async e => {
     if (e.target.closest('[data-x]')) return o.remove();
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.lshare != null) { if (window.SHARE) window.SHARE.open(l, LOGS); return; }
     if (b.dataset.ldone != null) { const s = E.items[+b.dataset.k].sets[+b.dataset.j]; s.done = !s.done; b.classList.toggle('on', s.done); b.setAttribute('aria-pressed', s.done); return keep(); }
     if (b.dataset.ladd != null) { const k = +b.dataset.ladd, L = E.items[k].sets, p = L[L.length - 1] || {}; L.push({ load: p.load || '', reps: '', done: true }); o.querySelector(`[data-lsets="${k}"]`).innerHTML = rows(k); return keep(); }
     if (b.dataset.th) { const [c, x] = b.dataset.th.split('|'); return thread(c, +x, o); }
@@ -950,6 +1044,7 @@ function drawPlans() {
     open: (w, k) => wEditor(w, null, k),
     full: (g, k) => progView(g.key, k),
     ren: g => renameProg(g.W, () => drawPlans()),
+    send: g => window.PLANSYNC && PLANSYNC.assignWorkout(g, { reload: async () => { await reloadWK(); drawPlans(); } }),
     add: g => window.MCP ? MCP.addDialog({ overlay, toast, EX, exName: exNm, g, k: null, open: (draft, k) => wEditor(null, draft, k) }) : wEditor(null, { name: 'Allenamento ' + String.fromCharCode(65 + g.W.length), note: '', items: [], weeks: g.weeks, start_date: g.start, pos: ((g.W[g.W.length - 1] || {}).pos || 0) + 1, cycle: g.cyc ? (window.WARM ? WARM.forNew(g.cyc, g.W.length) : { ...g.cyc, ses: g.W.length }) : null, ...(window.PSTATE && g.W.every(w => PSTATE.hidden(w)) ? { archived: true } : {}) }),
     pstate: (g, a, btn) => trPState(g, a, btn),
     reload: async () => { await reloadWK(); drawPlans(); } });
@@ -1260,7 +1355,7 @@ function wEditor(w, draft, tv0) {
       toast(wkDraft ? `Scheda in Bozza per ${ids.length} clienti: non la vedono finché non la approvi e la invii` : `Scheda assegnata a ${ids.length} clienti`);
     } else if (w) { if (wkDraft) { row.archived = true; row.cycle = { ...(row.cycle || W.cycle || {}), st: 'draft', by: (W.cycle && W.cycle.by) || 'coach', stAt: new Date().toISOString() }; delete row.cycle.sentAt; }
       else if (window.PSTATE && PSTATE.hidden(w)) { row.archived = false; row.cycle = { ...(row.cycle || W.cycle || {}), st: 'ok', sentAt: new Date().toISOString() }; }
-      let r = await sb.from('workouts').update(row).eq('id', w.id).select().single(); if (r.error && 'cycle' in row && /cycle/i.test(r.error.message || '')) { delete row.cycle; r = await sb.from('workouts').update(row).eq('id', w.id).select().single(); if (!r.error) toast('Scheda salvata, ma il riscaldamento no: manca la colonna cycle nel database'); } if (r.error) throw r.error; const d = r.data; WK = WK.map(x => x.id === d.id ? d : x); }
+      let r = await sb.from('workouts').update(row).eq('id', w.id).select().single(); if (r.error && 'cycle' in row && /cycle/i.test(r.error.message || '')) { delete row.cycle; r = await sb.from('workouts').update(row).eq('id', w.id).select().single(); if (!r.error) toast('Scheda salvata, ma il riscaldamento no: manca la colonna cycle nel database'); } if (r.error) throw r.error; const d = r.data; WK = WK.map(x => x.id === d.id ? d : x); if (window.PLANSYNC) PLANSYNC.syncWorkout(d); }
     else { const nr = { ...row, client_id: target, pos: W.pos != null ? W.pos : WK.length }; if (W.cycle) nr.cycle = W.cycle;
       if (wkDraft) { nr.archived = true; nr.cycle = { ...(nr.cycle || {}), st: 'draft', by: (nr.cycle && nr.cycle.by) || 'coach', stAt: new Date().toISOString() }; delete nr.cycle.sentAt; }
       else if (W.archived && window.PSTATE && PSTATE.hidden(W)) nr.archived = true; /* seduta aggiunta a una bozza: resta nascosta al cliente */ let r = await sb.from('workouts').insert(nr).select().single(); if (r.error && /cycle/i.test(r.error.message || '')) { delete nr.cycle; r = await sb.from('workouts').insert(nr).select().single(); } if (r.error) throw r.error; WK.push(r.data); w = r.data; try { if (autoVal != null) localStorage.setItem(autoKey(), autoVal ? '1' : '0'); } catch (e) {} }
@@ -1581,8 +1676,9 @@ function drawClient() {
     <h2 style="font-size:18px;margin-top:18px">Le tue schede</h2>
     ${own.length ? `<div class="tr-list">${own.map(w => `<div class="tr-it"><button type="button" class="grow" data-w="${w.id}" style="all:unset;cursor:pointer;flex:1"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi</small></button><button type="button" class="chip" data-solo-create data-sw="dup:${w.id}">Duplica</button><button type="button" class="chip" data-solo-create data-sw="del:${w.id}">Elimina</button></div>`).join('')}</div>` : '<p class="note">Nessuna scheda tua per ora: creane una dalla libreria.</p>'}
     ${past.length ? `<h2 style="font-size:18px;margin-top:18px">Schede del percorso precedente</h2><div class="tr-list">${past.map(w => `<button type="button" class="tr-it" data-w="${w.id}"><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi · puoi ancora eseguirla</small></span></button>`).join('')}</div>` : ''}
-    ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" data-logrow="${l.id}" style="flex-wrap:wrap"><span class="tr-ic">✓</span><span class="grow" style="flex:1 1 200px"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${logFeel(l).length ? ' · ' + esc(logFeel(l).join(' ')) : ''}</small></span>${logBtn(l)}</div>`).join('')}</div>` : ''}`;
+    ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" data-logrow="${l.id}" style="flex-wrap:wrap"><span class="tr-ic">✓</span><span class="grow" style="flex:1 1 200px"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${logFeel(l).length ? ' · ' + esc(logFeel(l).join(' ')) : ''}</small></span>${logBtn(l)}${window.SHARE ? `<button type="button" class="chip" data-share="${l.id}" aria-label="Condividi">Condividi</button>` : ''}</div>`).join('')}</div>` : ''}`;
     box.onclick = async e => {
+      const sh = e.target.closest('[data-share]'); if (sh) { const l = LOGS.find(x => x.id === +sh.dataset.share); if (l && window.SHARE) window.SHARE.open(l, LOGS); return; }
       const lo = logHit(e); if (lo) return openLogId(lo);
       const sw = e.target.closest('[data-sw]');
       if (sw) { const [a, id] = sw.dataset.sw.split(':');
@@ -1673,7 +1769,9 @@ function toEx(k) {
   const top = () => Math.max(0, ex.getBoundingClientRect().top + scrollY - 10);
   scrollTo(0, top());
   requestAnimationFrame(() => { if (Math.abs(ex.getBoundingClientRect().top - 10) > 4) scrollTo(0, top()); });
-  // YouTube nel lettore grande: al posto della copertina, riproduzione muta (l'audio si attiva dai controlli)
+  // r377 (punto 7): a esecuzione iniziata, video e descrizione restano chiusi (apribili in finestrella richiudibile)
+  if (curS && curS.S && curS.S.startedAt) return;
+  // prima di iniziare l'esecuzione: anteprima video e tecnica aperti come sempre
   const fold = ex.querySelector('.tr-fold'); if (fold && fold.hidden) { fold.hidden = false; const fb = ex.querySelector('[data-fold]'); if (fb) { fb.textContent = 'Nascondi video e tecnica ▴'; fb.setAttribute('aria-expanded', 'true'); try { localStorage.setItem('trFold', JSON.stringify(foldGet().filter(x => x !== +fb.dataset.fold))); } catch (e) {} } }
   const pl = ex.querySelector('.tr-vid [data-play]'); if (pl && !(navigator.connection && navigator.connection.saveData)) { const u = pl.dataset.play; pl.dataset.play = u + (u.includes('mute=') ? '' : '&mute=1'); pl.click(); }
   ex.querySelectorAll('video.xdv').forEach(v => { v.muted = true; const go = () => v.play().catch(() => {}); go(); v.addEventListener('canplay', go, { once: true }); });
@@ -1684,7 +1782,7 @@ let guidedI=0;
 /* r226 (19/12): sessione in chiusura dopo «Invia report e termina»: nessun ridisegno cancella il report a schermo (faccine comprese). */
 let trEndW=0;
 // scheda già svolta: da qui si rientra in quello registrato invece di ricominciare da capo
-const doneBan = w => { const l = LOGS.find(x => x.workout_id === w.id && x.client_id === me.id && (x.data || []).length); return l ? `<div class="trDoneB" data-pt-keep><span class="grow">Hai già svolto questo allenamento: ${fmtD(l.done_at)}.</span><button type="button" class="chip" data-logopen="${l.id}">✎ Rivedi e modifica</button></div>` : ''; };
+const doneBan = w => { const l = LOGS.find(x => x.workout_id === w.id && x.client_id === me.id && (x.data || []).length); return l ? `<div class="trDoneB" data-pt-keep><span class="grow">Hai già svolto questo allenamento: ${fmtD(l.done_at)}.</span><button type="button" class="chip" data-logopen="${l.id}">✎ Rivedi e modifica</button>${window.SHARE ? `<button type="button" class="chip" data-share="${l.id}">📤 Condividi</button>` : ''}</div>` : ''; };
 const fmtDur=sec=>{sec=Math.max(0,Math.round(sec||0));return Math.floor(sec/3600)?Math.floor(sec/3600)+':'+String(Math.floor(sec%3600/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'):Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')};
 const sessElapsed=S=>S&&S.startedAt?((S.elapsedBase||0)+(S.pausedAt?0:(Date.now()-S.startedAt)/1000)):(S&&S.elapsedBase||0);
 const fmtWhen=ts=>ts?new Date(ts).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
@@ -1711,18 +1809,34 @@ function lastNoteHtml(exId){const rows=exRows(exId),k=rows.findIndex(r=>r.note);
  if(k>=0){txt=rows[k].note;at=rows[k].l.done_at;lab=k?'La tua ultima nota':"La tua nota dell'ultima volta"}
  else{const n=NOTES.filter(n=>+n.exercise_id===+exId&&n.sender===me.id&&noteBody(n).trim()).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at))[0];if(n){txt=noteBody(n).trim();at=n.created_at;lab='La tua ultima nota al coach'}}
  return txt?`<div class="tr-lastn"><b>📝 ${lab}</b> <small>${fmtD(at)}</small><div>${esc(txt)}</div></div>`:''}
-function historyHtml(exId,secs){const all=exRows(exId);if(!all.length)return `<div class="tr-hist"><div class="tr-hist-h"><b>Storico esercizio</b><small>Nessuna prestazione registrata</small></div></div>`;
+function exNotesFor(exId){
+  return NOTES.filter(n=>+n.exercise_id===+exId&&(!n.client_id||n.client_id===me.id)&&!/^\[correzione archiviata\]/i.test(String(n.body||''))&&(noteBody(n).trim()||n.file_path||n.file_name))
+    .sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+}
+function coachNotesHistHtml(exId){
+  const list=exNotesFor(exId);
+  if(!list.length) return '';
+  const coachN=list.filter(n=>n.sender&&n.sender!==me.id).length;
+  const lbl=coachN?`Commenti, vocali e valutazioni (${list.length} · ${coachN} del coach)`:`Note e allegati sull'esercizio (${list.length})`;
+  return `<details class="tr-hist-coach" data-exnotes="${exId}"${coachN?' open':''}><summary style="cursor:pointer;font-weight:700;font-size:14px">💬 ${esc(lbl)}</summary>${list.map(n=>{
+    const isMe=n.sender===me.id, body=noteBody(n).trim();
+    return `<div class="tr-hist-cn${isMe?' me':''}"><small><b>${isMe?'Tu':'Coach'}</b> · ${fmtD(n.created_at)}</small>${body?`<div>${esc(body)}</div>`:''}${n.file_path?fileHtml(n.file_path,n.file_name,n.file_type):''}</div>`;
+  }).join('')}</details>`;
+}
+function historyHtml(exId,secs){const all=exRows(exId),cNotes=coachNotesHistHtml(exId);if(!all.length)return `<div class="tr-hist"><div class="tr-hist-h"><b>Storico esercizio</b><small>Nessuna prestazione registrata</small></div>${cNotes}</div>`;
  const rows=all.slice(0,HMAX),N=rows.length,pos=Math.min(HPOS[exId]||0,N-1);let best=0,bestVol=0;const volOf=S=>S.filter(y=>y.done).reduce((a,y)=>a+(+String(y.load??'').replace(',','.')||0)*(+y.reps||0),0);
  all.forEach(({sets})=>{sets.filter(y=>y.done).forEach(y=>{best=Math.max(best,+String(y.load??'').replace(',','.')||0)});bestVol=Math.max(bestVol,volOf(sets))});
  const sub=[all.length>HMAX?`ultime ${HMAX} volte su ${all.length}`:N>1?`${N} volte registrate`:'1 volta registrata',best?'miglior carico '+String(best).replace('.',',')+' kg':'',bestVol?'miglior volume '+Math.round(bestVol)+' kg':''].filter(Boolean).join(' · ');
- return `<div class="tr-hist"><div class="tr-hist-h"><b>Storico esercizio</b><small>${sub}</small></div>${N>1?`<div class="tr-hist-nav"><button type="button" class="chip" data-hp="${exId}|-1" ${pos?'':'disabled'} aria-label="Volta più recente">‹ Più recente</button><span data-hc aria-live="polite">${pos+1} di ${N}</span><button type="button" class="chip" data-hp="${exId}|1" ${pos<N-1?'':'disabled'} aria-label="Volta precedente">Più vecchia ›</button></div>`:''}<div class="tr-hist-track" data-ht="${exId}" tabindex="0" aria-label="Storico prestazioni esercizio, scorri per le volte precedenti">${rows.map(({l,sets,note},i)=>{const vol=volOf(sets);return `<article class="tr-hist-card"><b>${i===0?'Ultima volta · ':''}${fmtD(l.done_at)}</b><div class="tr-hist-sets">${sets.map(y=>`<span class="tr-hist-set">Serie ${y.n}: ${esc(hSetTxt(y,secs))}</span>`).join('')||'<span class="tr-hist-set">Nessuna serie completata</span>'}</div>${vol?`<small>Volume ${Math.round(vol)} kg</small>`:''}${note?`<div class="tr-hist-n"><b>📝 Nota</b> ${esc(note)}</div>`:''}</article>`}).join('')}</div></div>`}
+ const wkTag=l=>{const m=/\bsett\. (\d+)\s*$/i.exec(String(l.name||''));return m?`<span class="tr-hist-wk">Settimana ${m[1]}</span>`:''};
+ const feelTag=l=>{const f=logFeel(l);return f.length?` · ${esc(f.join(' '))}`:(l.feeling?` · valutazione ${l.feeling}/5`:'')};
+ return `<div class="tr-hist"><div class="tr-hist-h"><b>Storico esercizio</b><small>${sub}</small></div>${N>1?`<div class="tr-hist-nav"><button type="button" class="chip" data-hp="${exId}|-1" ${pos?'':'disabled'} aria-label="Volta più recente">‹ Più recente</button><span data-hc aria-live="polite">${pos+1} di ${N}</span><button type="button" class="chip" data-hp="${exId}|1" ${pos<N-1?'':'disabled'} aria-label="Volta precedente">Più vecchia ›</button></div>`:''}<div class="tr-hist-track" data-ht="${exId}" tabindex="0" aria-label="Storico prestazioni esercizio, scorri per le volte precedenti">${rows.map(({l,sets,note},i)=>{const vol=volOf(sets);return `<article class="tr-hist-card"><b>${i===0?'Ultima volta · ':''}${fmtD(l.done_at)}</b>${wkTag(l)}<div class="tr-hist-sets">${sets.map(y=>`<span class="tr-hist-set">Serie ${y.n}: ${esc(hSetTxt(y,secs))}</span>`).join('')||'<span class="tr-hist-set">Nessuna serie completata</span>'}</div><small>${vol?`Volume ${Math.round(vol)} kg`:''}${feelTag(l)}</small>${note?`<div class="tr-hist-n"><b>📝 Nota</b> ${esc(note)}</div>`:''}</article>`}).join('')}</div>${cNotes}</div>`}
 const histStep=t=>{const a=t.children[0],b=t.children[1];return a&&b?b.offsetLeft-a.offsetLeft:t.clientWidth||1};
 function histUi(t,k){const N=t.children.length;HPOS[t.dataset.ht]=k;const h=t.closest('.tr-hist'),c=h.querySelector('[data-hc]');if(!c)return;c.textContent=`${k+1} di ${N}`;const [p,n]=h.querySelectorAll('[data-hp]');p.disabled=!k;n.disabled=k>=N-1}
 function histMove(b){const [id,d]=b.dataset.hp.split('|'),t=b.closest('.tr-hist').querySelector('[data-ht]'),k=Math.min(t.children.length-1,Math.max(0,(HPOS[id]||0)+ +d));t._mv=Date.now()+700;t.scrollTo({left:k*histStep(t),behavior:'smooth'});histUi(t,k)}
 function histRestore(){box.querySelectorAll('[data-ht]').forEach(t=>{const k=HPOS[t.dataset.ht]||0;if(k&&t.clientWidth)t.scrollLeft=k*histStep(t);if(!t._hs){t._hs=1;let f=0;t.addEventListener('scroll',()=>{if(!t.clientWidth||f)return;f=requestAnimationFrame(()=>{f=0;if(t.isConnected&&t.clientWidth&&!(t._mv>Date.now()))histUi(t,Math.min(t.children.length-1,Math.max(0,Math.round(t.scrollLeft/histStep(t)))))})},{passive:true})}})}
 const histBlock=(exId,secs)=>lastNoteHtml(exId)+historyHtml(exId,secs);
 // storico più vecchio arrivato in sottofondo: si aggiornano solo i riquadri storico, senza toccare i campi che il cliente sta scrivendo
-function histRefresh(){if(box.hidden||!openW)return;box.querySelectorAll('[data-hx]').forEach(el=>{el.innerHTML=histBlock(+el.dataset.hx,el.dataset.secs==='1')});histRestore()}
+function histRefresh(){if(box.hidden||!openW)return;box.querySelectorAll('[data-hx]').forEach(el=>{el.innerHTML=histBlock(+el.dataset.hx,el.dataset.secs==='1');hydrate(el)});histRestore()}
 const loadOld=()=>{const u=me.id;OLDL=OLDL.filter(l=>l.client_id===u);if(LOGS.length<60)return;sb.from('workout_logs').select('id,client_id,workout_id,name,done_at,data').eq('client_id',u).order('done_at',{ascending:false}).range(60,999).then(r=>{if(r.data&&me&&me.id===u){OLDL=r.data;histRefresh()}},()=>{})};
 /* cosa vuol dire il numero grigio nella casella Ripetizioni */
 function todayHtml(it){const secs=isSecs(it.reps),reps=String(it.reps||'').trim(),top=range(it.reps)[1],n=+it.sets||0;if(!n&&!reps)return '';
@@ -1776,9 +1890,9 @@ function drawSession() {
     return `<div class="tr-ex" data-k="${k}"${k === exK ? '' : ' hidden'}${it.blk ? ` data-bk="${esc(it.blk.id)}"` : ''}><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>
       ${s.skip ? `<div class="trSkB" role="status" data-pt-keep><span class="grow"><b>⤼ Esercizio saltato.</b> Il coach lo vede nel report.</span><button type="button" class="chip" data-unskip="${k}">↩ Riprendi esercizio</button></div>` : ''}${specHtml(it,ex)}
       ${sg.why && !s.swapped ? `<div class="tr-sug">${esc(sg.why)}</div>` : ''}${correctionHtml(s.ex)}<div data-hx="${s.ex}" data-secs="${isSecs(it.reps)?1:0}">${histBlock(s.ex,isSecs(it.reps))}</div>
-      ${(() => { const vid = video(ex); const tech = ex.notes || ''; /* r264: descrizione tecnica CoachPlus esatta (ex.notes); nota prescrizione separata nelle specifiche, mai accodata/duplicata */ const v = (vid || '<div class="tr-novid">▶<br>Video non disponibile per questo esercizio</div>') + `<div class="tr-note tr-tech"><b>Descrizione tecnica</b>\n${esc(tech || 'Descrizione tecnica non ancora inserita per questo esercizio.')}</div>`; const f = foldGet().includes(+s.ex); return `<button type="button" class="tr-fbt" data-fold="${s.ex}" aria-expanded="${!f}">${f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'}</button><div class="tr-fold"${f ? ' hidden' : ''}>${v}</div>`; })()}
+      ${(() => { const vid = video(ex); const tech = ex.notes || ''; /* r264: descrizione tecnica CoachPlus esatta (ex.notes); nota prescrizione separata nelle specifiche, mai accodata/duplicata */ const v = (vid || '<div class="tr-novid">▶<br>Video non disponibile per questo esercizio</div>') + `<div class="tr-note tr-tech"><b>Descrizione tecnica</b>\n${esc(tech || 'Descrizione tecnica non ancora inserita per questo esercizio.')}</div>`; if (S.startedAt) return `<button type="button" class="tr-fbt" data-vidpop="${k}" aria-haspopup="dialog">▶ Video e descrizione tecnica</button><div class="tr-fold" hidden>${v}</div>`; const f = foldGet().includes(+s.ex); return `<button type="button" class="tr-fbt" data-fold="${s.ex}" aria-expanded="${!f}">${f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'}</button><div class="tr-fold"${f ? ' hidden' : ''}>${v}</div>`; })()}
       ${todayHtml(it)}<table class="tr-sets"><tr><th>Serie</th><th>Kg</th><th>${isSecs(it.reps)?'Secondi':'Ripetizioni'}</th><th>Fatta</th></tr>${s.sets.map((x, j) => `<tr${S.guided&&!x.done&&s.sets.findIndex(y=>!y.done)===j?' class="tr-cur"':''}><td>${j + 1}</td><td><input data-i="${k}" data-j="${j}" data-f="load" value="${esc(x.load)}" inputmode="decimal"></td><td><input data-i="${k}" data-j="${j}" data-f="reps" value="${esc(x.reps)}" inputmode="numeric" placeholder="${esc(range(it.reps)[1] || '')}"></td><td><button type="button" class="chk ${x.done ? 'on' : ''}" data-i="${k}" data-j="${j}" data-done aria-label="Serie fatta"></button></td></tr>`).join('')}</table>${restRow(it)}
-      <div class="tr-row"><button type="button" class="chip" data-add="${k}">+ Serie</button>${alts.length || s.swapped ? `<select data-swap="${k}" style="max-width:240px;min-height:40px"><option value="">Cambia con alternativa…</option>${s.swapped ? `<option value="${it.ex}">↩ ${esc(orig.name)}</option>` : ''}${alts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}<label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label><button type="button" class="chip" data-th="${s.ex}">💬 Note e risposte${nN ? `<span class="tr-nb" data-note-badge="${s.ex}">${nN}</span>` : ''}</button></div>
+      <div class="tr-row"><button type="button" class="chip" data-add="${k}">+ Serie</button><button type="button" class="chip" data-cp-set="${k}" title="Copia peso e ripetizioni dell'ultima serie compilata">📋 Copia serie</button><button type="button" class="chip" data-ps-set="${k}" title="Incolla peso e ripetizioni copiati nella prossima serie">📥 Incolla</button>${alts.length || s.swapped ? `<select data-swap="${k}" style="max-width:240px;min-height:40px"><option value="">Cambia con alternativa…</option>${s.swapped ? `<option value="${it.ex}">↩ ${esc(orig.name)}</option>` : ''}${alts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}<label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label><button type="button" class="chip" data-th="${s.ex}">💬 Note e risposte${nN ? `<span class="tr-nb" data-note-badge="${s.ex}">${nN}</span>` : ''}</button></div>
       <div data-med="${k}">${medHtml(s.files, k, upsOf(draftKey(w.id), k))}</div>
       <input type="text" data-i="${k}" data-f="note" value="${esc(s.note)}" placeholder="Nota per il coach su questo esercizio (facoltativa)" style="margin-top:8px">
       <div class="tr-row">${k < N - 1 ? `<button type="button" class="btn" data-go="${k + 1}">Prossimo esercizio ›</button>` : ''}${s.skip || (s.sets.length && s.sets.every(y => y.done)) ? '' : `<button type="button" class="chip" data-skip="${k}">${s.sets.some(y => y.done) ? 'Salta le serie rimaste' : 'Salta esercizio'}</button>`}<button type="button" class="chip" data-go="-1">Tutti gli esercizi</button></div></div>`; }).join('')}
@@ -1790,6 +1904,41 @@ function drawSession() {
   if (window.WARM && !det) WARM.bindClient(box, openW, w._wk || 0, id => exVideo(exById(id)));
   box.onclick = async e => {
     const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.share) { const l = LOGS.find(x => x.id === +t.dataset.share); if (l && window.SHARE) window.SHARE.open(l, LOGS); return; }
+    if (t.dataset.vidpop != null) { const k = +t.dataset.vidpop, s = S.items[k]; const ex = exById(s && s.ex) || exById(w.items[k] && w.items[k].ex); if (ex) exVideo(ex); return; }
+    if (t.dataset.cpSet != null) {
+      const k = +t.dataset.cpSet, sets = (S.items[k] && S.items[k].sets) || [];
+      const src = [...sets].reverse().find(y => String(y.load ?? '').trim() !== '' && String(y.reps ?? '').trim() !== '')
+        || [...sets].reverse().find(y => String(y.reps ?? '').trim() !== '' || (y.done && String(y.load ?? '').trim() !== ''))
+        || [...sets].reverse().find(y => String(y.load ?? '').trim() !== '') || sets[0];
+      if (!src) return toast('Nessuna serie da copiare');
+      const cp = { load: String(src.load ?? ''), reps: String(src.reps ?? '') };
+      try { sessionStorage.setItem('trSetClip', JSON.stringify(cp)); } catch (err) {}
+      const txt = [cp.load ? cp.load + ' kg' : '', cp.reps ? cp.reps + ' rip' : ''].filter(Boolean).join(' × ');
+      if (navigator.clipboard && navigator.clipboard.writeText && txt) navigator.clipboard.writeText(txt).catch(() => {});
+      return toast('Serie copiata' + (txt ? ': ' + txt : ''));
+    }
+    if (t.dataset.psSet != null) {
+      const k = +t.dataset.psSet, sets = (S.items[k] && S.items[k].sets) || [];
+      let cp = null; try { cp = JSON.parse(sessionStorage.getItem('trSetClip') || 'null'); } catch (err) {}
+      if (!cp) {
+        const src = [...sets].reverse().find(y => String(y.load ?? '').trim() !== '' && String(y.reps ?? '').trim() !== '');
+        if (src) cp = { load: String(src.load ?? ''), reps: String(src.reps ?? '') };
+      }
+      if (!cp) return toast('Copia prima una serie');
+      const j = sets.findIndex(y => !y.done && String(y.reps ?? '').trim() === '');
+      const idx = j >= 0 ? j : Math.max(0, sets.findIndex(y => !y.done));
+      if (!sets[idx]) return;
+      if (cp.load !== '') sets[idx].load = cp.load;
+      if (cp.reps !== '') sets[idx].reps = cp.reps;
+      saveS();
+      const exEl = box.querySelector(`.tr-ex[data-k="${k}"]`);
+      const li = exEl && exEl.querySelector(`input[data-i="${k}"][data-j="${idx}"][data-f="load"]`);
+      const ri = exEl && exEl.querySelector(`input[data-i="${k}"][data-j="${idx}"][data-f="reps"]`);
+      if (li && cp.load !== '') li.value = cp.load;
+      if (ri && cp.reps !== '') ri.value = cp.reps;
+      return toast(`Incollato nella serie ${idx + 1}`);
+    }
     if (t.dataset.logopen) return openLogId(t.dataset.logopen);
     if (t.closest('[data-old]')) return oldAct(t);
     if (t.dataset.hp) return histMove(t);
@@ -1847,6 +1996,7 @@ function drawSession() {
     }
   };
   box.oninput = e => { const x = e.target; if (x.id==='trSN') { S.note=x.value; saveS(); return; } if (!x.dataset.f) return; const s = S.items[+x.dataset.i]; if (x.dataset.f === 'note') s.note = x.value; else s.sets[+x.dataset.j][x.dataset.f] = x.value; saveS(); };
+  box.onpaste = e => handleNumPaste(e, x => { const s = S.items[+x.dataset.i]; if (s && s.sets[+x.dataset.j]) { s.sets[+x.dataset.j][x.dataset.f] = x.value; saveS(); } });
   if (!box._upB) { box._upB = 1; box.addEventListener('change', e => box._upH && box._upH(e)); }
   box._upH = e => {
     const x = e.target; if (x.dataset.upf == null || !x.files.length) return;

@@ -401,7 +401,7 @@
       ${window.PLANTAB ? `<div class="plPg"><span class="g">📊 <b>Vista a tabella</b><small>allenamento, alimentazione e integrazione come schema, anche bozze e piani precedenti</small></span><button type="button" class="btn" data-pa="tab" style="min-height:38px;padding:6px 14px">Apri</button></div>` : ''}
       ${window.COMBO ? `<div class="plPg"><span class="g">🔗 <b>Progressione integrata</b><small>alimentazione, integrazione e allenamento insieme, settimana per settimana</small></span><button type="button" class="btn" data-pa="combo" style="min-height:38px;padding:6px 14px">Applica</button></div>` : ''}
       <div class="plSec"><h3><span>🍽️ Piano alimentare</span><button type="button" class="chip" data-pa="meal-edit">${meal ? 'Modifica' : '+ Crea piano'}</button></h3>
-        ${meal ? card('meal-now', '🍽️', meal.plan.name || 'Piano attuale', mealSub(meal.plan) + ' · ' + stLine(meal.plan.start, meal.plan.nweeks || 1, meal.plan.off) + ' · aggiornato ' + fmtD(meal.updated_at), stTag(meal.plan.start, meal.plan.nweeks || 1, meal.plan.off), meal.plan.off ? '' : 'now') + actRow(meal.plan.off ? [['meal-on', 'Riattiva'], ['meal-del', 'Elimina definitivamente', 1]] : [['meal-off', 'Disattiva (resta nello storico)'], ['meal-del', 'Elimina definitivamente', 1]]) : '<p class="note">Nessun piano alimentare.</p>'}
+        ${meal ? (window.PLANSYNC ? PLANSYNC.planAssignedHtml('meal', meal.plan, name, cid) : '') + card('meal-now', '🍽️', meal.plan.name || 'Piano attuale', mealSub(meal.plan) + ' · ' + stLine(meal.plan.start, meal.plan.nweeks || 1, meal.plan.off) + ' · aggiornato ' + fmtD(meal.updated_at), stTag(meal.plan.start, meal.plan.nweeks || 1, meal.plan.off), meal.plan.off ? '' : 'now') + actRow(meal.plan.off ? [['meal-send', '👥 Invia a altri clienti'], ['meal-on', 'Riattiva'], ['meal-del', 'Elimina definitivamente', 1]] : [['meal-send', '👥 Invia a altri clienti'], ['meal-off', 'Disattiva (resta nello storico)'], ['meal-del', 'Elimina definitivamente', 1]]) : '<p class="note">Nessun piano alimentare.</p>'}
         ${histBox(mealH, x => card('meal-h:' + x.id, '🗂️', x.plan.name || 'Piano del ' + fmtD(x.created_at), (x.plan.deleted ? 'eliminato · ' : '') + mealSub(x.plan) + ' · salvato ' + fmtDT(x.created_at)))}</div>
       <div class="plSec"><h3><span>🏋️ Allenamento</span><button type="button" class="chip" data-pa="wk-new">+ Nuova scheda</button></h3>
         ${curGroup ? `<p style="margin:4px 0">${progChip(curGroup)}</p>` : ''}
@@ -413,7 +413,7 @@
             ${D.map(x => card('wk-h:' + x.id, '🗑️', x.name || 'Scheda', `${(x.plan.items || []).length} esercizi · eliminata il ${fmtD(x.created_at)}`, '<span class="plTag del">Eliminata</span>')).join('')}
             ${V.map(x => card('wk-h:' + x.id, '🗂️', x.name || 'Scheda', `${(x.plan.items || []).length} esercizi · versione del ${fmtDT(x.created_at)}`)).join('')}</details>` : ''; })()}</div>
       <div class="plSec"><h3><span>💊 Integrazione</span><button type="button" class="chip" data-pa="supp-edit">${supp ? 'Modifica' : '+ Crea protocollo'}</button></h3>
-        ${supp ? card('supp-now', '💊', supp.plan.name || 'Protocollo attuale', suppSub(supp.plan) + ' · ' + stLine(supp.plan.start, supp.plan.nweeks || 1, supp.plan.off) + ' · aggiornato ' + fmtD(supp.updated_at), stTag(supp.plan.start, supp.plan.nweeks || 1, supp.plan.off), supp.plan.off ? '' : 'now') + actRow(supp.plan.off ? [['supp-on', 'Riattiva'], ['supp-del', 'Elimina definitivamente', 1]] : [['supp-off', 'Disattiva (resta nello storico)'], ['supp-del', 'Elimina definitivamente', 1]]) : '<p class="note">Nessun protocollo di integrazione.</p>'}
+        ${supp ? (window.PLANSYNC ? PLANSYNC.planAssignedHtml('supp', supp.plan, name, cid) : '') + card('supp-now', '💊', supp.plan.name || 'Protocollo attuale', suppSub(supp.plan) + ' · ' + stLine(supp.plan.start, supp.plan.nweeks || 1, supp.plan.off) + ' · aggiornato ' + fmtD(supp.updated_at), stTag(supp.plan.start, supp.plan.nweeks || 1, supp.plan.off), supp.plan.off ? '' : 'now') + actRow(supp.plan.off ? [['supp-send', '👥 Invia a altri clienti'], ['supp-on', 'Riattiva'], ['supp-del', 'Elimina definitivamente', 1]] : [['supp-send', '👥 Invia a altri clienti'], ['supp-off', 'Disattiva (resta nello storico)'], ['supp-del', 'Elimina definitivamente', 1]]) : '<p class="note">Nessun protocollo di integrazione.</p>'}
         ${histBox(suppH, x => card('supp-h:' + x.id, '🗂️', x.plan.name || 'Protocollo del ' + fmtD(x.created_at), (x.plan.deleted ? 'eliminato · ' : '') + suppSub(x.plan) + ' · salvato ' + fmtDT(x.created_at)))}</div>`;
     const byH = id => (H || []).find(x => x.id === +id);
     const refresh = () => panel(el, cid);
@@ -477,6 +477,8 @@
       if (a === 'meal-edit') return window.mealEditor(cid, name);
       if (a === 'supp-edit') return window.suppEditor(cid, name);
       if (a === 'wk-new') return window.wkEdit ? window.wkEdit(cid, null) : window.trainOpen && window.trainOpen(cid);
+      if (a === 'meal-send') return meal && window.PLANSYNC && PLANSYNC.assignPlan('meal', meal.plan, cid, { reload: refresh });
+      if (a === 'supp-send') return supp && window.PLANSYNC && PLANSYNC.assignPlan('supp', supp.plan, cid, { reload: refresh });
       if (a === 'meal-off') return setOff('meal', true);
       if (a === 'meal-on') return setOff('meal', false);
       if (a === 'meal-del') return delPlan('meal');
@@ -849,8 +851,10 @@ ${setPos === 'bottom' ? setHtml() : ''}
         else if (tpl.kind === 'day') T = { name: P.name, meals: clone(P.meals) };
         if (!(await saveTpl(tpl, 'plan', stripMxT(T), foEl ? foEl.value : ''))) throw new Error('salvataggio del modello non riuscito');
       } else {
-        const { error: er } = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: stripMxT(planOut()), updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
+        const savedM = stripMxT(planOut());
+        const { error: er } = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: savedM, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (er) throw new Error(er.message);
+        if (window.PLANSYNC) PLANSYNC.syncPlan('meal', savedM, cid);
         if (window.GHIST) { GHIST.recordPlan(sb, 'meal_plans', cid, me.id, prevSaved, planOut(), 'Piano alimentare' + (cname ? ' di ' + cname : '')); prevSaved = planOut(); }
         if (DR) DR = await PSTATE.markDraft(DR.id, { status: 'ok', sent_at: new Date().toISOString(), plan: stripMxT(planOut()), name: P.name || null }); // bozza inviata: resta tra gli Approvati
         if (notify && bx.querySelector('#plN') && bx.querySelector('#plN').checked) {
@@ -1206,6 +1210,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
         if (DR && !live) { DR = await PSTATE.saveDraft('supp', cid, clone(P), { id: DR.id }); if (hist) hist.rebaseline(); return; }
         const { error: er } = await sb.from('supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (er) throw new Error(er.message);
+        if (window.PLANSYNC) PLANSYNC.syncPlan('supp', P, cid);
         if (window.GHIST) { GHIST.recordPlan(sb, 'supp_plans', cid, me.id, prevSavedS, clone(P), 'Protocollo integrazione' + (cname ? ' di ' + cname : '')); prevSavedS = clone(P); }
         if (DR) DR = await PSTATE.markDraft(DR.id, { status: 'ok', sent_at: new Date().toISOString(), plan: clone(P), name: P.name || null });
         if (notify && bx.querySelector('#spM') && bx.querySelector('#spM').checked) await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho aggiornato il protocollo di integrazione${P.nweeks > 1 ? ' (' + P.nweeks + ' settimane)' : ''}: ${P.items.map(i => i.name + (i.brand ? ' ' + i.brand : '')).join(', ')}. Lo trovi nella sezione Integrazione, con i link ai prodotti.` });

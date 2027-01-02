@@ -705,7 +705,7 @@ function msgsHtml() {
     lastK = out ? '' : k;
     const txOpen = OPEN[m.id] != null ? OPEN[m.id] : (m.sender !== m.client_id); // il testo di accompagnamento dei vocali del coach si vede subito
     const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${barW(m)}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? durOf(m) - PLAY.pos : m.duration)}</span><button type="button" class="ch-stop" data-stop="${m.id}" aria-label="Ferma l'ascolto" title="Ferma" ${PLAY.id === m.id && (PLAY.on || PLAY.pos) ? '' : 'hidden'}>${IC.stop}</button><button type="button" class="ch-sp" data-speed="1">${String(SPEED).replace('.', ',')}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : (window.MSGLINK && MSGLINK.quote ? MSGLINK.quote(m) : '') + bmd(m.body) + (window.MSGLINK ? MSGLINK.html(m) : ''); // r223: tasto «Apri» su ciò che il messaggio annuncia (msglink.js)
-    h += `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out ? tickHtml(m) : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
+    h += `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out ? tickHtml(m) : ''}${canDelMsg(m) ? `<button type="button" class="ch-del" data-del="${m.id}" aria-label="${out ? 'Elimina questo messaggio' : 'Elimina per tutti il messaggio del cliente'}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
   return h + going + note;
 }
 
@@ -718,8 +718,9 @@ async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCu
  // r215: dentro #chat, non al posto della sezione (prima #chat spariva e la lista non tornava più)
  box.innerHTML=`<div class="ch-wrap th" id="chW"><div class="ch-list" id="chL">${listHtml()}</div><div class="ch-th"><div class="ch-hd gHd"><button type="button" class="ch-back" id="gBk" aria-label="Indietro">‹</button><span class="ch-av">👥</span><span class="gNm"><b>${esc(g.name)}</b><small>Gruppo · stessa conversazione della Community</small></span><a class="chip" href="#community" title="Apri la Community">Community</a></div>
  <div class="ch-ms" id="gMs" data-k="${esc(g.key)}">${(()=>{const pins=gMsgs.filter(m=>m.pinned&&(!m.pin_until||new Date(m.pin_until)>new Date()));const seen=JSON.parse(localStorage.getItem('dcPinSeen:'+me.id)||'{}');const show=pins.filter(m=>!seen[m.id]);return show.length?`<div class="c" data-pin-banner style="margin:8px"><b>📌 Messaggi fissati</b>${show.map(m=>`<div>${esc(m.author_name||'')}: ${esc((m.body||'').slice(0,160))} <button type="button" class="chip" data-pin-seen="${m.id}">Visto</button></div>`).join('')}</div>`:'';})()}${gMsgs.map(m=>{const out=m.author===me.id;const med=m.media_path?(/^video\//.test(m.media_type||'')?`<video controls playsinline preload="metadata" data-gm="${esc(m.media_path)}" style="max-width:240px;border-radius:10px;display:block"></video>`: /^audio\//.test(m.media_type||'')?`<audio controls preload="metadata" data-gm="${esc(m.media_path)}" style="width:230px;display:block"></audio>`:`<img alt="" data-gm="${esc(m.media_path)}" style="max-width:240px;border-radius:10px;display:block">`):'';
- return `<div class="ch-m ${out?'out':'in'}" data-gmsg="${m.id}">${out?'':`<b style="display:block;font-size:12.5px">${esc(m.author_name||'')}</b>`}${m.pinned?'📌 ':''}${med}${m.body?(window.MENTION?MENTION.html(bmd(m.body),m.mentions):bmd(m.body)):''}<div>${['❤️','👍','😂','👏','🔥'].map(e=>{const n=gReacts.filter(r=>r.post_id===m.id&&r.emoji===e).length,mine=gReacts.some(r=>r.post_id===m.id&&r.emoji===e&&r.user_id===me.id);return `<button type="button" data-greact="${m.id}|${e}" aria-pressed="${mine}" style="border:0;background:${mine?'rgba(0,120,255,.18)':'transparent'};border-radius:99px;cursor:pointer;padding:2px 6px">${e}${n?' '+n:''}</button>`;}).join('')}${prof.role==='pro'?`<button type="button" data-gpin="${m.id}" title="${m.pinned?'Togli fissaggio':'Fissa messaggio'}" style="border:0;background:transparent;cursor:pointer">📌</button>`:''}</div>${window.MSGINFO?MSGINFO.btn(m):''}<small>${whenTxt(m.created_at)} ${tm(m.created_at)}${gCanDel(m)?`<button type="button" class="ch-del g" data-gdel="${m.id}" aria-label="Elimina il vocale${m.author===me.id?'':' di '+esc(m.author_name||'un membro')}">elimina</button>`:''}</small></div>`;}).join('')+camBub('g:'+g.key)||'<div class="ch-empty">Nessun messaggio nel gruppo ancora.</div>'}</div>
- <form class="ch-in gIn" id="gS"><textarea id="gT" rows="1" placeholder="Scrivi al gruppo" aria-label="Messaggio al gruppo"></textarea><button type="button" class="ch-mic" id="gMic" aria-label="Registra un vocale">🎤</button><button type="button" class="ch-mic" id="gCam" data-noelcolor aria-label="Registra un video" title="Registra un video con la fotocamera e invialo">${window.VIDCAM ? VIDCAM.ICON : '🎥'}</button><button type="button" class="ch-mic" id="gClip" aria-label="Allega foto, video o audio">📎</button><input type="file" id="gF" accept="image/*,video/*,audio/*" hidden><button class="btn" id="gSend" aria-label="Invia al gruppo">Invia</button></form></div></div>`;
+ return `<div class="ch-m ${out?'out':'in'}" data-gmsg="${m.id}">${out?'':`<b style="display:block;font-size:12.5px">${esc(m.author_name||'')}</b>`}${m.pinned?'📌 ':''}${med}${m.body?(window.MENTION?MENTION.html(bmd(m.body),m.mentions):bmd(m.body)):''}<div>${['❤️','👍','😂','👏','🔥'].map(e=>{const n=gReacts.filter(r=>r.post_id===m.id&&r.emoji===e).length,mine=gReacts.some(r=>r.post_id===m.id&&r.emoji===e&&r.user_id===me.id);return `<button type="button" data-greact="${m.id}|${e}" aria-pressed="${mine}" style="border:0;background:${mine?'rgba(0,120,255,.18)':'transparent'};border-radius:99px;cursor:pointer;padding:2px 6px">${e}${n?' '+n:''}</button>`;}).join('')}${prof.role==='pro'?`<button type="button" data-gpin="${m.id}" title="${m.pinned?'Togli fissaggio':'Fissa messaggio'}" style="border:0;background:transparent;cursor:pointer">📌</button>`:''}</div>${window.MSGINFO?MSGINFO.btn(m):''}<small>${whenTxt(m.created_at)} ${tm(m.created_at)}${gCanDel(m)?`<button type="button" class="ch-del g" data-gdel="${m.id}" aria-label="Elimina ${/^audio\//.test(m.media_type||'')?'il vocale':'il messaggio'}${m.author===me.id?'':' di '+esc(m.author_name||'un membro')}">elimina</button>`:''}</small></div>`;}).join('')+camBub('g:'+g.key)||'<div class="ch-empty">Nessun messaggio nel gruppo ancora.</div>'}</div>
+ <form class="ch-in gIn" id="gS"><textarea id="gT" rows="1" placeholder="Scrivi al gruppo" aria-label="Messaggio al gruppo"></textarea><button type="button" class="ch-mic" id="gMic" aria-label="Registra un vocale">🎤</button><button type="button" class="ch-mic" id="gCam" data-noelcolor aria-label="Registra un video" title="Registra un video con la fotocamera e invialo">${window.VIDCAM ? VIDCAM.ICON : '🎥'}</button><button type="button" class="ch-mic" id="gClip" aria-label="Allega foto, video o audio">📎</button><input type="file" id="gF" accept="image/*,video/*,audio/*" hidden><button class="btn" id="gSend" aria-label="Invia al gruppo">Invia</button></form>
+ <div class="ch-in" id="gR" hidden><div class="ch-rec"><i></i><span id="gRt">0:00</span><span class="note" style="font-weight:500">Sto registrando…</span></div><button type="button" class="chip" id="gRx">Annulla</button><button type="button" class="btn" id="gRs">Invia</button></div></div></div>`;
  const ms=$('gMs'); if(vk)vk(ms); if(txt0)$('gT').value=txt0; if(foc0)$('gT').focus({preventScroll:true}); if(ms)ms.scrollTop=vk&&vk.playing?top0:1e9; if(ms&&!(vk&&vk.playing))[150,600].forEach(t=>setTimeout(()=>{if(ms.isConnected&&ms.scrollHeight-ms.scrollTop-ms.clientHeight<60)ms.scrollTop=1e9;},t)); // copia, info e reazioni si aggiungono dopo: l'ultimo messaggio resta intero
  if(ms&&window.MSGINFO){MSGINFO.wire(ms,id=>gMsgs.find(m=>m.id===id));MSGINFO.watch([...ms.querySelectorAll('[data-gmsg]')].map(el=>[el,gMsgs.find(m=>m.id===+el.dataset.gmsg)]));MSGINFO.counts();} // info messaggio: chi l'ha letto e quando
  box.querySelectorAll('[data-gm]').forEach(async el=>{if(el.getAttribute('src'))return;const p=el.dataset.gm;try{let u=GU[p]&&GU[p].x>Date.now()&&GU[p].u;if(!u){const r=await sb.storage.from('community').createSignedUrl(p,3600);u=r.data&&r.data.signedUrl;if(u)GU[p]={u,x:Date.now()+3e6};}if(u)el.src=el.tagName==='VIDEO'&&window.VIDCAM?VIDCAM.frame(u):u;}catch(e){}});
@@ -736,7 +737,23 @@ async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCu
  $('gS').onsubmit=e=>{e.preventDefault();const t=$('gT'),v=t.value.trim();if(!v)return;t.value='';sendG(v,null);};
  if(window.MENTION)MENTION.wire($('gT'),()=>gCtx(g)); // @ per taggare
  $('gClip').onclick=()=>$('gF').click(); $('gF').onchange=()=>{const f=$('gF').files[0];$('gF').value='';if(f)sendG('',f);};
- $('gMic').onclick=async e=>{const b=e.currentTarget;if(b._mr){b._mr.stop();return;}try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const mr=new MediaRecorder(st),ch=[];b._mr=mr;b.textContent='⏹';mr.ondataavailable=x=>ch.push(x.data);mr.onstop=()=>{st.getTracks().forEach(t=>t.stop());b._mr=null;b.textContent='🎤';const mime=(mr.mimeType||'audio/webm').split(';')[0],ext=/mp4|aac/.test(mime)?'m4a':/ogg/.test(mime)?'ogg':'webm';sendG('',new File(ch,`vocale-${Date.now()}.${ext}`,{type:mime}));};mr.start();}catch(x){chToast('Microfono non disponibile');}};
+ $('gMic').onclick=async ()=>{
+   if(!canRec())return chToast('Microfono non disponibile qui: apri Meridian nel browser aggiornato e consenti il microfono.');
+   let st;
+   const gum=()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+   try{st=await gum();}catch(e){if(await natMicPerm()){try{st=await gum();}catch(e2){st=null;}}if(!st)return chToast(e&&e.name==='NotAllowedError'?'Permesso microfono negato: abilitalo nelle impostazioni del browser e riprova.':'Microfono non disponibile');}
+   const type=['audio/webm;codecs=opus','audio/mp4','audio/webm','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
+   let mr;try{mr=new MediaRecorder(st,type?{mimeType:type,audioBitsPerSecond:48000}:undefined);}catch(e){try{mr=new MediaRecorder(st);}catch(e2){st.getTracks().forEach(t=>t.stop());return chToast('Registrazione non supportata su questo dispositivo.');}}
+   const ch=[],t0=Date.now();let sendIt=false;
+   const tmI=setInterval(()=>{const s=(Date.now()-t0)/1000;if($('gRt'))$('gRt').textContent=fmt(s);if(s>=300)stopG(true);},250);
+   const stopG=ok=>{sendIt=ok;clearInterval(tmI);try{if(mr.state!=='inactive')mr.stop();}catch(x){}st.getTracks().forEach(t=>t.stop());if($('gS'))$('gS').hidden=false;if($('gR'))$('gR').hidden=true;};
+   if($('gS'))$('gS').hidden=true;if($('gR'))$('gR').hidden=false;if($('gRt'))$('gRt').textContent='0:00';
+   if($('gRx'))$('gRx').onclick=()=>stopG(false);
+   if($('gRs'))$('gRs').onclick=()=>stopG(true);
+   mr.ondataavailable=x=>{if(x.data&&x.data.size)ch.push(x.data);};
+   mr.onstop=()=>{const dur=(Date.now()-t0)/1000;if(!sendIt||dur<0.5||!ch.length)return;const mime=(mr.mimeType||ch[0].type||'audio/webm').split(';')[0],ext=/mp4|aac|m4a/.test(mime)?'m4a':/ogg/.test(mime)?'ogg':'webm';sendG('',new File(ch,`vocale-${Date.now()}.${ext}`,{type:mime}));};
+   mr.start(250);
+ };
  box.querySelectorAll('[data-pin-seen]').forEach(b=>b.onclick=()=>{const seen=JSON.parse(localStorage.getItem('dcPinSeen:'+me.id)||'{}');seen[b.dataset.pinSeen]=Date.now();localStorage.setItem('dcPinSeen:'+me.id,JSON.stringify(seen));renderGroup();});
  box.querySelectorAll('[data-greact]').forEach(b=>b.onclick=async()=>{const [pid,e]=b.dataset.greact.split('|');const had=gReacts.some(r=>r.post_id===+pid&&r.emoji===e&&r.user_id===me.id);
   const r=had?await sb.from('com_reactions').delete().eq('post_id',+pid).eq('user_id',me.id).eq('emoji',e):await sb.from('com_reactions').insert({post_id:+pid,user_id:me.id,emoji:e});
@@ -752,15 +769,20 @@ async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCu
   if(r.error)return chToast(r.error.message);m.pinned=true;m.pin_until=pin_until;m.pin_notify_hours=+cad||0;renderGroup();chToast('Messaggio fissato e membri avvisati in gruppo');});
  wireListClicks();
 }
-/* Elimina un vocale del gruppo: chi l'ha mandato, o il coach del gruppo (stessi permessi del database su com_posts) */
-const gCanDel=m=>/^audio\//.test(m.media_type||'')&&(m.author===me.id||m.pro_id===me.id);
+/* r377 (punto 8): nel gruppo il coach può eliminare per tutti qualsiasi messaggio proprio o dei propri clienti;
+   il cliente può eliminare solo i propri vocali, mai i messaggi di altri. */
+const gCanDel=m=>(prof&&prof.role==='pro'&&m.pro_id===me.id)||(/^audio\//.test(m.media_type||'')&&m.author===me.id);
 async function gDel(id){
   const m=gMsgs.find(x=>x.id===+id); if(!m||!gCanDel(m))return;
-  const more=(Array.isArray(m.media)&&m.media.length>1)||/[\p{L}\p{N}]/u.test(m.body||'');
-  if(!await chConfirm((m.author===me.id?'Eliminare questo vocale per tutti?':`Eliminare per tutti il vocale di ${m.author_name||'questo membro'}?`)+(more?' Si eliminano anche il testo e gli altri allegati dello stesso messaggio.':'')+' Sparisce anche dalla Community, con reazioni e commenti.'))return;
+  const isAu=/^audio\//.test(m.media_type||'');
+  const more=isAu&&((Array.isArray(m.media)&&m.media.length>1)||/[\p{L}\p{N}]/u.test(m.body||''));
+  const ask=isAu
+    ? (m.author===me.id?'Eliminare questo vocale per tutti?':`Eliminare per tutti il vocale di ${m.author_name||'questo membro'}?`)+(more?' Si eliminano anche il testo e gli altri allegati dello stesso messaggio.':'')
+    : (m.author===me.id?'Eliminare questo messaggio per tutti?':`Eliminare per tutti questo messaggio di ${m.author_name||'questo membro'}?`);
+  if(!await chConfirm(ask+' Sparisce anche dalla Community, con reazioni e commenti.'))return;
   const r=await sb.from('com_posts').delete().eq('id',m.id).select('id');
-  if(r.error||!(r.data||[]).length)return chToast('Vocale non eliminato: '+(r.error?r.error.message:'non hai il permesso, oppure è già stato tolto.'));
-  gDrop(m.id); chToast('Vocale eliminato');
+  if(r.error||!(r.data||[]).length)return chToast((isAu?'Vocale':'Messaggio')+' non eliminato: '+(r.error?r.error.message:'non hai il permesso, oppure è già stato tolto.'));
+  gDrop(m.id); chToast(isAu?'Vocale eliminato':'Messaggio eliminato');
   // i file si tolgono solo se li ha caricati chi elimina e nessun altro messaggio li usa
   const own=[...new Set([m.media_path,...(Array.isArray(m.media)?m.media.map(x=>x&&x.path):[])])].filter(p=>p&&String(p).split('/')[1]===me.id);
   for(const p of own){ try{ const u=await sb.from('com_posts').select('id').eq('media_path',p).limit(1); if(!u.error&&!(u.data||[]).length)await sb.storage.from('community').remove([p]); }catch(e){} }
@@ -1032,13 +1054,25 @@ async function transcribe(m) {
   } catch (e) { const t = $('toast'); if (t) { t.textContent = 'Trascrizione non riuscita: ' + e.message; t.hidden = false; setTimeout(() => t.hidden = true, 5000); } }
   TXW[m.id] = false; render(true); return m.transcript;
 }
+/* r377 (punto 8): in chat diretta il coach può eliminare per tutti anche i messaggi dei propri clienti;
+   il cliente può eliminare solo i propri messaggi, mai quelli del coach o di altri. */
+const canDelMsg = m => !!m && !m.pending && (m.sender === me.id || (prof && prof.role === 'pro' && m.pro_id === me.id && m.sender === m.client_id));
 async function delMsg(id) {
-  const m = msgById(id); if (!m || m.sender !== me.id) return;
-  if (!await chConfirm(m.kind === 'audio' ? 'Eliminare questo vocale?' : m.kind === 'file' ? 'Eliminare questo allegato?' : 'Eliminare questo messaggio?')) return;
-  const { error } = await sb.from('messages').delete().eq('id', m.id);
-  if (error) { alertBox(error.message); return; }
-  if (m.kind === 'audio' && m.audio_path) sb.storage.from('voice').remove([normPath(m.audio_path)]).catch(() => {});
-  if (m.kind === 'file' && m.file_path) sb.storage.from('files').remove([m.file_path]).catch(() => {});
+  const m = msgById(id); if (!m || !canDelMsg(m)) return;
+  const mine = m.sender === me.id;
+  const p = peers.find(x => x.id === cur);
+  const who = (p && p.name) || 'questo cliente';
+  const ask = mine
+    ? (m.kind === 'audio' ? 'Eliminare questo vocale?' : m.kind === 'file' ? 'Eliminare questo allegato?' : 'Eliminare questo messaggio?')
+    : (m.kind === 'audio' ? `Eliminare per tutti il vocale di ${who}?` : m.kind === 'file' ? `Eliminare per tutti l'allegato di ${who}?` : `Eliminare per tutti questo messaggio di ${who}?`);
+  if (!await chConfirm(ask)) return;
+  const r = await sb.from('messages').delete().eq('id', m.id).select('id');
+  if (r.error || (Array.isArray(r.data) && !r.data.length)) {
+    chToast('Messaggio non eliminato: ' + (r.error ? r.error.message : 'manca il permesso sul database (applica SQL step 81) oppure è già stato eliminato.'));
+    return;
+  }
+  if (mine && m.kind === 'audio' && m.audio_path) sb.storage.from('voice').remove([normPath(m.audio_path)]).catch(() => {});
+  if (mine && m.kind === 'file' && m.file_path) sb.storage.from('files').remove([m.file_path]).catch(() => {});
   if (PLAY.id === m.id) { PLAY.a.pause(); PLAY.id = null; PLAY.ready = null; }
   dropMsg(m.id);
 }
@@ -1086,7 +1120,7 @@ function micWire(b) {
     // la registrazione resta accesa a mani libere invece di sparire; se qualcosa si blocca il microfono torna sempre usabile.
     const h0 = hold;
     startRec().then(ok => { if (!ok) { if (hold === h0) hold = null; $('chS') && $('chS').classList.remove('hold'); return; }
-      if (hold && hold.up) { if (hold.swipe) endHold(false); else { hold = null; $('chS') && $('chS').classList.remove('hold'); lockRec(); handsFreeTip(); } } },
+      if (hold && hold.up) { if (hold.cancel) endHold(false); else { hold = null; $('chS') && $('chS').classList.remove('hold'); lockRec(); handsFreeTip(); } } },
       () => { if (hold === h0) hold = null; $('chS') && $('chS').classList.remove('hold'); alertBox('il microfono non è partito. Riprova: se succede ancora chiudi e riapri l\'app.'); });
   });
 }
@@ -1163,8 +1197,17 @@ async function finishRec() {
   const blob = new Blob(r.chunks, { type: mime });
   const p = pair(); const path = `${p.client_id}/${p.pro_id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   $('chMic') && ($('chMic').disabled = true);
-  const up = await sb.storage.from('voice').upload(path, blob, { contentType: mime === 'audio/m4a' ? 'audio/mp4' : mime, upsert: false });
-  if (up.error) { $('chMic') && ($('chMic').disabled = false); alertBox(up.error.message); return; }
+  const upEl = document.createElement('div'); upEl.className = 'ch-up'; upEl.setAttribute('role', 'status');
+  upEl.textContent = `Invio vocale (${fmt(dur)})…`;
+  const form = $('chS'); if (form && form.parentNode) form.parentNode.insertBefore(upEl, form);
+  const ct = mime === 'audio/m4a' ? 'audio/mp4' : mime;
+  let up = await sb.storage.from('voice').upload(path, blob, { contentType: ct, upsert: false }).catch(e => ({ error: e }));
+  if (up && up.error) { // r377: un tentativo automatico dopo 800 ms su rete mobile ballerina
+    await new Promise(ok => setTimeout(ok, 800));
+    up = await sb.storage.from('voice').upload(path, blob, { contentType: ct, upsert: false }).catch(e => ({ error: e }));
+  }
+  upEl.remove();
+  if (up.error) { $('chMic') && ($('chMic').disabled = false); alertBox(up.error.message || String(up.error)); return; }
   AU[path] = URL.createObjectURL(blob);
   const { data, error } = await insMsg({ ...p, sender: me.id, kind: 'audio', audio_path: path, duration: Math.round(dur * 10) / 10, body: '' });
   $('chMic') && ($('chMic').disabled = false);

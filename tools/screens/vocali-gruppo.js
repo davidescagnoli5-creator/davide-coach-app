@@ -31,7 +31,8 @@ const dels = p => p.evaluate(() => [...document.querySelectorAll('#gMs [data-gde
 (async () => {
   const s = await serve(0), origin = `http://127.0.0.1:${s.address().port}`, b = await chromium.launch(), J = [], go = f => J.push(f());
   for (const w of [390, 1440]) go(async () => { const T = `coach ${w}: `, p = await mk(b, 'pro', w); await p.goto(`${origin}/#messaggi`); await open(p); await p.waitForTimeout(400);
-    ok(await dels(p) === '2,3,5', T + 'elimina su ogni vocale, non su testi e foto', await dels(p));
+    // r377 (richiesta esplicita di Davide, punto 8): il coach può eliminare per tutti anche i messaggi testuali/media dei propri clienti nei gruppi
+    ok(await dels(p) === '1,2,3,4,5', T + 'coach: elimina su ogni messaggio del gruppo (vocali, testi e media)', await dels(p));
     const box = await p.locator('[data-gdel="5"]').boundingBox(), v = p.viewportSize(); ok(box.x >= 0 && box.x + box.width <= v.width && box.height >= 24, T + 'tasto dentro lo schermo e toccabile', JSON.stringify(box));
     await p.screenshot({ path: `${OUT}/vocali-gruppo-${w}.png` });
     await p.fill('#gT', 'testo a metà'); await p.click('[data-gdel="5"]'); await p.waitForSelector('.plO [data-c="ok"]'); const t = await p.innerText('.plO'); ok(/Eliminare questo vocale per tutti\?/.test(t) && /Community/.test(t) && !/altri allegati/.test(t), T + 'chiede conferma', t);

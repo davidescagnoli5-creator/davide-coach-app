@@ -384,8 +384,9 @@
     const st = tree.st || (tree.st = {}), n = wkNow(g), cur = n >= 0 && n < g.weeks, ph = g.cyc && g.cyc.meso ? g.cyc.meso : null, mc = g.cyc && g.cyc.macro;
     const micros = [...Array(g.weeks).keys()].map(k => microH(g, k, cur, n, opts, st)).join('');
     const info = opts.compact ? `<div class="cyFn"><b>${esc(mc && ph ? ph.name : progN(g))}</b><small>${ph && ph.name ? esc(ph.name) + ' · ' : ''}${g.weeks} ${g.weeks === 1 ? 'microciclo' : 'microcicli'} · ${g.W.length} ${g.W.length === 1 ? 'allenamento' : 'allenamenti'} a settimana${cur ? ` · settimana ${n + 1} di ${g.weeks}` : ''}</small>${opts.chip && !mc ? opts.chip(g) : ''}</div>` : '';
-    return `${info}${psBar(g, opts)}${ph && ph.goal ? `<p class="note">${esc(ph.goal)}</p>` : ''}${micros}
-          ${opts.pro ? `<div class="cyAct">${opts.ren && !mc ? `<button type="button" class="chip" data-gren="${esc(g.key)}" title="Il nome generale del programma: vale per tutte le schede ed è il titolo che vede il cliente">✎ Nome del programma</button>` : ''}<button type="button" class="chip" data-gadd="${esc(g.key)}">+ Allenamento</button><button type="button" class="chip" data-gimp="${esc(g.key)}|tpl">Importa un modello qui</button><button type="button" class="chip" data-gimp="${esc(g.key)}|wk">Importa un allenamento qui</button></div>` : ''}`;
+    const assigned = opts.pro && window.PLANSYNC ? PLANSYNC.wkAssignedHtml(g.W, opts.who, g.key) : '';
+    return `${info}${assigned}${psBar(g, opts)}${ph && ph.goal ? `<p class="note">${esc(ph.goal)}</p>` : ''}${micros}
+          ${opts.pro ? `<div class="cyAct">${opts.ren && !mc ? `<button type="button" class="chip" data-gren="${esc(g.key)}" title="Il nome generale del programma: vale per tutte le schede ed è il titolo che vede il cliente">✎ Nome del programma</button>` : ''}<button type="button" class="chip" data-gsend="${esc(g.key)}" title="Invia o assegna questo programma a uno o più altri clienti (con aggiornamento automatico)">👥 Invia a altri clienti</button><button type="button" class="chip" data-gadd="${esc(g.key)}">+ Allenamento</button><button type="button" class="chip" data-gimp="${esc(g.key)}|tpl">Importa un modello qui</button><button type="button" class="chip" data-gimp="${esc(g.key)}|wk">Importa un allenamento qui</button></div>` : ''}`;
   }
   function tree(WK, opts) {
     const G = groups(WK); if (!G.length) return '';
@@ -422,6 +423,7 @@
       const sx = e.target.closest('[data-sx]'); if (sx) { const st = tree.st || (tree.st = {}), on = !st[sx.dataset.sx], m = sx.parentElement.querySelector('.cySe'); st[sx.dataset.sx] = on; if (m) m.hidden = !on; sx.setAttribute('aria-expanded', on); return; }
       const b = e.target.closest('[data-ow]'); if (b) { const w = WKf().find(x => x.id === +b.dataset.ow); if (w) opts.open(w, +b.dataset.ok); return; }
       const rn = e.target.closest('[data-gren]'); if (rn) { const g = groups(WKf()).flatMap(x => x.mesos).find(x => x.key === rn.dataset.gren); if (g && opts.ren) opts.ren(g); return; }
+      const sn = e.target.closest('[data-gsend]'); if (sn) { const g = groups(WKf()).flatMap(x => x.mesos).find(x => x.key === sn.dataset.gsend); if (g && opts.send) opts.send(g); return; }
       const ps = e.target.closest('[data-gps]'); if (ps) { e.preventDefault(); const v = ps.dataset.gps, x = v.lastIndexOf('|'); const g = groups(WKf()).flatMap(m => m.mesos).find(m => m.key === v.slice(0, x)); if (g && opts.pstate) opts.pstate(g, v.slice(x + 1), ps); return; }
       const a = e.target.closest('[data-gadd]'); if (a) { const g = groups(WKf()).flatMap(x => x.mesos).find(x => x.key === a.dataset.gadd); if (g) opts.add(g); return; }
       const im = e.target.closest('[data-gimp]'); if (im) { const v = im.dataset.gimp, x = v.lastIndexOf('|'), k = v.slice(0, x), kind = v.slice(x + 1); const g = groups(WKf()).flatMap(x => x.mesos).find(x => x.key === k); if (g) importInto(g, kind, opts); }
