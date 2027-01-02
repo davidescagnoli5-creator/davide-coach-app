@@ -11,8 +11,12 @@
   if (!document.getElementById('psyncCss')) {
     const st = document.createElement('style'); st.id = 'psyncCss';
     st.textContent = `
-.psyWho{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0 4px;padding:4px 10px;border-radius:99px;background:var(--ice,#eef5ff);border:1px solid var(--line,#dce3ee);font-size:12.5px;font-weight:600;color:inherit;cursor:pointer}
+.psyWho{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;width:100%;margin:8px 0 6px;padding:8px 12px;border-radius:12px;background:var(--ice,#eef5ff);border:1px solid var(--line,#dce3ee);font-size:13px;font-weight:600;color:var(--tx,#0b0d12);cursor:pointer;text-align:left;box-sizing:border-box}
 .psyWho:hover{border-color:var(--blu,#1572e8)}
+.psyWho .psyMain{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.psyWho .psyAct{font-size:12px;font-weight:700;color:var(--blu,#1572e8);white-space:nowrap}
+.psyDanger{background:transparent;color:#c62828;border:1px solid rgba(198,40,40,.45)!important}
+.psyDanger:hover{background:rgba(198,40,40,.08)}
 .psyOv{position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:2147460000;display:flex;align-items:center;justify-content:center;padding:12px}
 .psyBx{background:var(--bg,#fff);color:var(--tx,#0b0d12);border-radius:18px;padding:16px;width:100%;max-width:520px;max-height:86vh;display:flex;flex-direction:column;gap:10px;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.3);box-sizing:border-box}
 .psyBx h2{margin:0;font-size:19px}
@@ -51,9 +55,9 @@
           if (!arr.some(x => x.cid === cid)) arr.push({ cid, name: CACHE.names.get(cid) || 'Cliente' });
           map.set(sid, arr);
         };
-        ((wk && wk.data) || []).forEach(w => { const sid = w.cycle && w.cycle.shared_id; if (sid) add(CACHE.workout, sid, w.client_id); });
-        ((ml && ml.data) || []).forEach(m => { const sid = m.plan && m.plan.shared_id; if (sid) add(CACHE.meal, sid, m.client_id); });
-        ((sp && sp.data) || []).forEach(s => { const sid = s.plan && s.plan.shared_id; if (sid) add(CACHE.supp, sid, s.client_id); });
+        ((wk && wk.data) || []).forEach(w => { const sid = w.cycle && w.cycle.shared_id; if (sid && !(w.cycle && w.cycle.st === 'unassigned')) add(CACHE.workout, sid, w.client_id); });
+        ((ml && ml.data) || []).forEach(m => { const sid = m.plan && m.plan.shared_id; if (sid && !(m.plan && m.plan.unassigned)) add(CACHE.meal, sid, m.client_id); });
+        ((sp && sp.data) || []).forEach(s => { const sid = s.plan && s.plan.shared_id; if (sid && !(s.plan && s.plan.unassigned)) add(CACHE.supp, sid, s.client_id); });
         CACHE.at = Date.now();
         updateDomBadges();
       } catch (e) {}
@@ -77,20 +81,23 @@
     return `${list[0].name}, ${list[1].name} (+${list.length - 2})`;
   }
 
-  function badgeHtml(kind, sid, fallbackName, fallbackCid, extraAttr) {
-    const list = listOf(kind, sid, fallbackName, fallbackCid);
+  function badgeInner(list, sid) {
     const lbl = formatWho(list);
-    const synced = sid && list.length > 1 ? ' · aggiorna tutti in automatico' : '';
-    return `<button type="button" class="psyWho" data-psy-kind="${esc(kind)}" data-psy-sid="${esc(sid || '')}" data-psy-fb="${esc(fallbackName || '')}" data-psy-cid="${esc(fallbackCid || '')}" ${extraAttr || ''} title="Vedi o gestisci i clienti a cui è assegnato questo programma">👥 Assegnato a: <b>${esc(lbl)}</b>${synced ? `<small style="opacity:.75">${synced}</small>` : ''}</button>`;
+    const synced = sid && list.length > 1 ? ' · 🔄 aggiorna tutti' : '';
+    return `<span class="psyMain">👥 Assegnato a (${list.length}): <b>${esc(lbl)}</b>${synced ? `<small style="opacity:.78">${synced}</small>` : ''}</span><span class="psyAct">Gestisci / Dis-assegna ›</span>`;
+  }
+
+  function badgeHtml(kind, sid, fallbackName, fallbackCid, extraAttr, wids) {
+    const list = listOf(kind, sid, fallbackName, fallbackCid);
+    return `<button type="button" class="psyWho" data-psy-kind="${esc(kind)}" data-psy-sid="${esc(sid || '')}" data-psy-fb="${esc(fallbackName || '')}" data-psy-cid="${esc(fallbackCid || '')}" data-psy-wids="${esc(wids || '')}" ${extraAttr || ''} title="Vedi tutti i clienti assegnati o dis-assegna questo programma">${badgeInner(list, sid)}</button>`;
   }
 
   function updateDomBadges() {
-    document.querySelectorAll('.psyWho[data-psy-sid]').forEach(el => {
+    document.querySelectorAll('.psyWho[data-psy-kind]').forEach(el => {
       const sid = el.dataset.psySid, kind = el.dataset.psyKind;
-      if (!sid || !kind) return;
+      if (!kind) return;
       const list = listOf(kind, sid, el.dataset.psyFb, el.dataset.psyCid);
-      const synced = list.length > 1 ? ' · aggiorna tutti in automatico' : '';
-      el.innerHTML = `👥 Assegnato a: <b>${esc(formatWho(list))}</b>${synced ? `<small style="opacity:.75">${synced}</small>` : ''}`;
+      el.innerHTML = badgeInner(list, sid);
     });
   }
 
@@ -104,13 +111,14 @@
     const sid = wkSid(W);
     const cid = (W && W[0] && W[0].client_id) || '';
     const nm = whoName || (cid && CACHE.names.get(cid)) || '';
-    return badgeHtml('workout', sid, nm, cid, gKey ? `data-gwho="${esc(gKey)}"` : '');
+    const wids = (W || []).map(x => x && x.id).filter(Boolean).join(',');
+    return badgeHtml('workout', sid, nm, cid, gKey ? `data-gwho="${esc(gKey)}"` : '', wids);
   }
 
   function planAssignedHtml(kind, plan, clientName, cid) {
     refreshCache(false);
     const sid = (plan && plan.shared_id) || '';
-    return badgeHtml(kind, sid, clientName || '', cid || '');
+    return badgeHtml(kind, sid, clientName || '', cid || '', '', '');
   }
 
   // Modale di selezione clienti per inviare/assegnare un programma a chiunque
@@ -292,20 +300,103 @@
     } catch (e) { return 0; }
   }
 
-  // Finestrella che mostra tutti i clienti assegnati al programma (con opzione scollega)
-  async function showAssigned(kind, sid, fallbackName, fallbackCid) {
+  // Dis-assegna in modo sicuro (archivia/disattiva senza eliminare dati storici) un programma da un cliente
+  async function unassignClient(kind, cid, sid, wids) {
+    const { sb, me } = dc();
+    if (!sb || !me || !cid) throw new Error('Dati mancanti per dis-assegnare');
+    const now = new Date().toISOString();
+    if (kind === 'workout') {
+      const idSet = new Set(String(wids || '').split(',').map(s => s.trim()).filter(Boolean));
+      const r = await sb.from('workouts').select('id,cycle').eq('pro_id', me.id).eq('client_id', cid);
+      if (r.error) throw r.error;
+      const targets = (r.data || []).filter(w =>
+        (sid && w.cycle && w.cycle.shared_id === sid) || idSet.has(String(w.id))
+      );
+      for (const w of targets) {
+        const cyc = clone(w.cycle || {});
+        delete cyc.shared_id; delete cyc.shared_slot;
+        cyc.st = 'unassigned'; cyc.unassigned_at = now;
+        const u = await sb.from('workouts').update({ archived: true, cycle: cyc, updated_at: now }).eq('id', w.id);
+        if (u.error) throw u.error;
+      }
+      return targets.length;
+    } else {
+      const tbl = kind === 'meal' ? 'meal_plans' : 'supp_plans';
+      const r = await sb.from(tbl).select('plan').eq('pro_id', me.id).eq('client_id', cid).maybeSingle();
+      if (r.error) throw r.error;
+      if (r.data && r.data.plan) {
+        const pl = clone(r.data.plan);
+        pl.off = 1; pl.unassigned = true; pl.unassigned_at = now;
+        delete pl.shared_id;
+        const u = await sb.from(tbl).update({ plan: pl, updated_at: now }).eq('pro_id', me.id).eq('client_id', cid);
+        if (u.error) throw u.error;
+      }
+      return 1;
+    }
+  }
+
+  // Finestrella che mostra tutti i clienti assegnati al programma (con Dis-assegna e Scollega)
+  async function showAssigned(kind, sid, fallbackName, fallbackCid, wids) {
     await refreshCache(true);
-    const list = listOf(kind, sid, fallbackName, fallbackCid);
+    let list = listOf(kind, sid, fallbackName, fallbackCid);
     const o = document.createElement('div'); o.className = 'psyOv'; o.setAttribute('data-keep-open', '');
-    o.innerHTML = `<div class="psyBx" role="dialog" aria-label="Clienti assegnati">
-      <h2>👥 Clienti assegnati (${list.length})</h2>
-      <p class="note" style="margin:0">${sid && list.length > 1 ? 'Questo programma è collegato: le modifiche che salvi arrivano in automatico a tutti i clienti elencati qui sotto.' : 'Questo programma è assegnato a questo cliente. Usa «Invia a altri clienti» per condividerlo con altre persone.'}</p>
-      <div style="display:grid;gap:8px">${list.map(x => `<div class="psyRow"><b>${esc(x.name)}</b>${sid && list.length > 1 && x.cid ? `<button type="button" class="chip" data-psy-unlink="${esc(x.cid)}">Scollega copia</button>` : '<span class="note">Assegnato</span>'}</div>`).join('')}</div>
-      <div class="psyFt"><button type="button" class="btn" data-psy-x>Chiudi</button></div>
-    </div>`;
+    const paint = () => {
+      o.innerHTML = `<div class="psyBx" role="dialog" aria-label="Assegnazioni programma">
+        <h2>👥 Assegnato a (${list.length})</h2>
+        <p class="note" style="margin:0">${sid && list.length > 1 ? 'Programma condiviso: ogni modifica che salvi arriva in automatico a tutti i clienti elencati. Puoi dis-assegnare singoli clienti, scollegare una copia o dis-assegnare da tutti.' : (list.length ? 'Ecco a chi è assegnato questo programma. Puoi dis-assegnarlo in qualsiasi momento (non sarà più visibile al cliente; lo storico resta protetto).' : 'Nessun cliente assegnato a questo programma.')}</p>
+        <div style="display:grid;gap:8px">${list.length ? list.map(x => `<div class="psyRow">
+          <div><b>${esc(x.name)}</b><div class="note" style="font-size:12px">${sid && list.length > 1 ? 'Collegato · aggiornamento automatico' : 'Assegnato'}</div></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+            ${sid && list.length > 1 && x.cid ? `<button type="button" class="chip" data-psy-unlink="${esc(x.cid)}">Scollega</button>` : ''}
+            ${x.cid ? `<button type="button" class="chip psyDanger" data-psy-unassign="${esc(x.cid)}" data-psy-nm="${esc(x.name)}">Dis-assegna</button>` : ''}
+          </div>
+        </div>`).join('') : '<p class="note">Nessun cliente assegnato.</p>'}</div>
+        <div class="psyFt">
+          ${list.length > 1 ? `<button type="button" class="chip psyDanger" id="psyUnAll">Dis-assegna da tutti (${list.length})</button>` : ''}
+          <button type="button" class="btn" data-psy-x>Chiudi</button>
+        </div>
+      </div>`;
+    };
+    paint();
     document.body.appendChild(o);
+    const refreshView = () => {
+      try {
+        if (kind === 'workout' && typeof window.loadPro === 'function') window.loadPro();
+        else if (window.DC && typeof window.DC.refreshPlans === 'function') window.DC.refreshPlans();
+        else window.dispatchEvent(new CustomEvent('plansync:changed', { detail: { kind } }));
+      } catch (e) {}
+    };
     o.addEventListener('click', async e => {
       if (e.target === o || e.target.closest('[data-psy-x]')) return o.remove();
+      const un = e.target.closest('[data-psy-unassign]');
+      if (un) {
+        const cid = un.dataset.psyUnassign, nm = un.dataset.psyNm || 'questo cliente';
+        if (!window.confirm(`Vuoi dis-assegnare questo programma da ${nm}? Non sarà più visibile al cliente.`)) return;
+        un.disabled = true; un.textContent = 'Dis-assegno…';
+        try {
+          await unassignClient(kind, cid, sid, wids);
+          list = list.filter(x => x.cid !== cid);
+          await refreshCache(true);
+          toast(`Programma dis-assegnato da ${nm}`);
+          paint();
+          refreshView();
+        } catch (err) { un.disabled = false; un.textContent = 'Dis-assegna'; toast('Dis-assegnazione non riuscita: ' + (err.message || err)); }
+        return;
+      }
+      if (e.target.closest('#psyUnAll')) {
+        const btn = o.querySelector('#psyUnAll');
+        if (!window.confirm(`Vuoi dis-assegnare questo programma da tutti i ${list.length} clienti? Non sarà più visibile a nessuno di loro.`)) return;
+        btn.disabled = true; btn.textContent = 'Dis-assegno…';
+        try {
+          for (const x of list.slice()) { if (x.cid) await unassignClient(kind, x.cid, sid, wids); }
+          list = [];
+          await refreshCache(true);
+          toast('Programma dis-assegnato da tutti i clienti');
+          paint();
+          refreshView();
+        } catch (err) { btn.disabled = false; paint(); toast('Dis-assegnazione non riuscita: ' + (err.message || err)); }
+        return;
+      }
       const u = e.target.closest('[data-psy-unlink]');
       if (u && sid) {
         u.disabled = true;
@@ -325,9 +416,10 @@
               await sb.from(tbl).update({ plan: pl }).eq('pro_id', me.id).eq('client_id', cid);
             }
           }
+          list = list.filter(x => x.cid !== cid);
           await refreshCache(true);
           toast('Copia scollegata: le future modifiche non la aggiorneranno più');
-          o.remove();
+          paint();
         } catch (err) { u.disabled = false; toast('Non riuscito: ' + (err.message || err)); }
       }
     });
@@ -337,8 +429,8 @@
     const b = e.target.closest('.psyWho');
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
-    showAssigned(b.dataset.psyKind, b.dataset.psySid, b.dataset.psyFb, b.dataset.psyCid);
+    showAssigned(b.dataset.psyKind, b.dataset.psySid, b.dataset.psyFb, b.dataset.psyCid, b.dataset.psyWids);
   });
 
-  window.PLANSYNC = { refreshCache, wkAssignedHtml, planAssignedHtml, assignWorkout, assignPlan, syncWorkout, syncPlan, showAssigned };
+  window.PLANSYNC = { refreshCache, wkAssignedHtml, planAssignedHtml, assignWorkout, assignPlan, syncWorkout, syncPlan, unassignClient, showAssigned };
 })();

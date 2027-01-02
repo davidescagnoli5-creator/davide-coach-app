@@ -10,6 +10,12 @@ const I='/img/novita/';
    Le voci nuove hanno sempre proBoth:1: il professionista vede il lato professionista e il lato cliente, il cliente solo il suo.
    Una voce senza immagini non compare più come pop-up: resta in «Novità precedenti». Controllo: tools/screens/pop-messaggi.js */
 const NEWS=[
+{id:'r379fp',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',h:'Sezione «Assegnato a» cliccabile con Dis-assegna su ogni programma',t:'Su ogni programma (Allenamento, Alimentazione e Integrazione) trovi la barra «Assegnato a (N) · Gestisci / Dis-assegna»: cliccandola vedi tutti i clienti assegnati e puoi dis-assegnare singoli clienti o tutti in un colpo solo (senza perdere lo storico). Corretto anche «Mostra tutti i programmi» del singolo cliente.',img:I+'r378-assegna-sync.jpg',alt:'Barra Assegnato a con pulsante Gestisci e Dis-assegna'},
+ {a:'pro',h:'Prescritto reale nei dettagli degli allenamenti completati',t:'Quando apri un allenamento svolto da un cliente (anche sedute precedenti), la colonna PRESCRITTO ora recupera automaticamente la scheda reale assegnata (serie, ripetizioni, carico, RIR/RPE e note) a confronto diretto con FATTO.',img:I+'r379-prescritto-reale.jpg',alt:'Dettaglio allenamento coach con Prescritto reale e Fatto'},
+ {a:'pro',h:'Vocali compatibili su ogni dispositivo (MP4 / WAV 16 kHz)',t:'I messaggi vocali registrati da telefono o computer (chat diretta, gruppi, finestra chat e note esercizio) ora vengono convertiti automaticamente in formato universale sul dispositivo di chi registra, così si riascoltano sempre senza blocchi.',img:I+'r379-vocali-universali.jpg',alt:'Chat con messaggio vocale riproducibile su ogni dispositivo'},
+ {a:'client',h:'«Aggiungi pasto» ora apre una finestra comoda in app',t:'Quando aggiungi un pasto extra in Alimentazione non compare più il riquadro di sistema del telefono: si apre una finestrella chiara in app (in tema chiaro e scuro) per scrivere il nome del pasto, con controllo duplicati.',img:I+'r379-aggiungi-pasto.jpg',alt:'Finestra in-app Aggiungi pasto in Alimentazione'},
+ {a:'client',h:'Notifiche più ordinate sul telefono, Progressi puliti e Timeline scorrevole',t:'Sul telefono l\'etichetta delle notifiche non si sovrappone più al testo, nei riquadri di Progressi compare una sola icona informazioni, e nella timeline della routine puoi scorrere la pagina liberamente (tieni premuto per spostare un orario).',img:I+'r379-notifiche-mobile.jpg',alt:'Notifiche su telefono ordinate senza sovrapposizioni'}]},
 {id:'r378sx',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',h:'Prescritto vs Fatto per ogni esercizio',t:'In Allenamento → Completati, aprendo una seduta svolta vedi subito cosa era prescritto (serie, ripetizioni, carico, RIR/RPE e note) a confronto con ciò che il cliente ha davvero fatto.',img:I+'r378-prescritto-fatto.jpg',alt:'Dettaglio allenamento del coach con riquadro Prescritto vs Fatto'},
  {a:'pro',h:'Invia ogni programma a chiunque e aggiorna tutti in automatico',t:'Su ogni programma (Allenamento, Alimentazione e Integrazione) vedi sempre a chi è assegnato e trovi «Invia a altri clienti». Se modifichi un programma condiviso, le modifiche arrivano in automatico a tutti i clienti collegati.',img:I+'r378-assegna-sync.jpg',alt:'Card programma con badge Assegnato a e pulsante Invia a altri clienti'},
@@ -217,7 +223,7 @@ function pointsFor(n,role,owner){
 }
 function seenKey(n,role){return n.id+':'+role+(role==='pro'&&n.proBoth?':both':'')}
 function visible(n,role,owner){return pointsFor(n,role,owner).length>0}
-async function seen(n,role){const d=dc();const k=seenKey(n,role);try{localStorage.setItem('newsSeen:'+k,'1')}catch(e){} if(d.sb&&d.me&&d.prof){const p=Object.assign({},d.prof.prefs||{});p.newsSeen=[...new Set([...(p.newsSeen||[]),k])];d.prof.prefs=p;await d.sb.from('profiles').update({prefs:p}).eq('id',d.me.id)}}
+async function seen(n,role){const d=dc();const idx=NEWS.indexOf(n);const keys=(idx>=0?NEWS.slice(idx):[n]).map(x=>seenKey(x,role));keys.forEach(k=>{try{localStorage.setItem('newsSeen:'+k,'1')}catch(e){}});if(d.sb&&d.me&&d.prof){const p=Object.assign({},d.prof.prefs||{});p.newsSeen=[...new Set([...(p.newsSeen||[]),...keys])];d.prof.prefs=p;await d.sb.from('profiles').update({prefs:p}).eq('id',d.me.id)}}
 function isSeen(n,role,done){
  const k=seenKey(n,role);if(done.has(k))return true;
  try{if(localStorage.getItem('newsSeen:'+k))return true}catch(e){}
@@ -305,7 +311,21 @@ function show(){const d=dc();if(!d.prof||!d.me||document.getElementById('dcNews'
  o.querySelector('#dcNewsOk').onclick=close;o.querySelector('#dcNewsX').onclick=close;
  const det=o.querySelector('.dcNewsOld');if(det)det.querySelector('summary').addEventListener('click',()=>{const b=det.querySelector('[data-old]');if(!b.innerHTML)b.innerHTML=old.map(x=>pointsHtml(x,role,owner)).join('')});/* al tocco, prima che si apra: 'toggle' arriva dopo e la mostrava vuota per un attimo */
  o.addEventListener('click',e=>{const a=e.target.closest('[data-news-link]');if(!a)return;const href=a.getAttribute('href');e.preventDefault();close();if(href)location.hash=href.includes('#')?href.slice(href.indexOf('#')):href;});}
+function openHistory(){
+ const d=dc();if(!d.prof||!d.me)return;
+ const prev=document.getElementById('dcNews');if(prev)prev.remove();
+ const role=roleOf(d),owner=isOwner(d);
+ const list=NEWS.filter(x=>visible(x,role,owner));
+ css();
+ const o=document.createElement('div');o.id='dcNews';o.className='dyO dcNewsO';o.style.cssText='position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:1450;display:flex;justify-content:center';
+ const body=list.length?list.map((x,i)=>`<div style="${i?'border-top:1px solid var(--line,#e3e9f2);padding-top:14px;margin-top:14px':''}"><div class="note" style="font-size:12px;margin-bottom:6px">Aggiornamento ${esc(x.id)}</div>${pointsHtml(x,role,owner)}</div>`).join(''):'<p class="note">Nessun aggiornamento disponibile.</p>';
+ o.innerHTML=frame('📣','Novità e aggiornamenti',body,`<button type="button" class="btn" id="dcNewsOk" style="width:100%">Chiudi</button>`);
+ document.body.appendChild(o);
+ const close=()=>{if(o.isConnected)o.remove()};
+ o.querySelector('#dcNewsOk').onclick=close;o.querySelector('#dcNewsX').onclick=close;
+ o.addEventListener('click',e=>{if(e.target===o)return close();const a=e.target.closest('[data-news-link]');if(!a)return;const href=a.getAttribute('href');e.preventDefault();close();if(href)location.hash=href.includes('#')?href.slice(href.indexOf('#')):href;});
+}
 addEventListener('dc-auth',()=>setTimeout(start,400));
 if(dc().prof)setTimeout(start,400);
-window.DCNEWS={ANNUNCI,busy,hasImg,show,NEWS,pointsFor,visible,roleOf,isOwner,seenKey};
+window.DCNEWS={ANNUNCI,busy,hasImg,show,openHistory,NEWS,pointsFor,visible,roleOf,isOwner,seenKey};
 })();

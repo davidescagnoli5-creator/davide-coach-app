@@ -54,4 +54,35 @@ html[data-theme="dark"] .mvCard small, html[data-theme="dark"] .mvPhase small, h
 }
 `;
   document.head.appendChild(st);
+  // Linkifier sicuro globale per Coach AI, Dave e superfici testuali (r379)
+  if (!document.getElementById('dcLinkCss')) {
+    const ls = document.createElement('style'); ls.id = 'dcLinkCss';
+    ls.textContent = `.dcLink{color:var(--blu,#1572e8);text-decoration:underline;overflow-wrap:anywhere;word-break:break-word;cursor:pointer}.m.u .dcLink,.asMs.u .dcLink,.ch-m.out .dcLink{color:inherit}`;
+    document.head.appendChild(ls);
+  }
+  const _escL = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  window.LINKIFY = function (raw) {
+    const s = String(raw ?? '');
+    const tokens = [];
+    const put = html => { const i = tokens.length; tokens.push(html); return `\u0000L${i}\u0000`; };
+    // 1. Markdown links [testo](https://...)
+    let tmp = s.replace(/\[([^\]]{1,160})\]\((https?:\/\/[^\s)<>"]+)\)/gi, (m, lbl, url) => {
+      const cleanUrl = url.replace(/[.,;:!?]+$/, '');
+      const tail = url.slice(cleanUrl.length);
+      return put(`<a class="dcLink" href="${_escL(cleanUrl)}" target="_blank" rel="noopener noreferrer" title="${_escL(cleanUrl)}">${_escL(lbl)}</a>`) + tail;
+    });
+    // 2. Plain https:// URLs
+    tmp = tmp.replace(/https?:\/\/[^\s<>"']+/gi, url => {
+      let cleanUrl = url, tail = '';
+      while (/[.,;:!?)}\]]$/.test(cleanUrl)) {
+        const ch = cleanUrl.slice(-1);
+        if (ch === ')' && (cleanUrl.match(/\(/g) || []).length >= (cleanUrl.match(/\)/g) || []).length) break;
+        tail = ch + tail; cleanUrl = cleanUrl.slice(0, -1);
+      }
+      if (!/^https?:\/\/\S+/i.test(cleanUrl)) return url;
+      return put(`<a class="dcLink" href="${_escL(cleanUrl)}" target="_blank" rel="noopener noreferrer" title="${_escL(cleanUrl)}">${_escL(cleanUrl)}</a>`) + tail;
+    });
+    // 3. Escape remaining text and restore links + newlines
+    return _escL(tmp).replace(/\u0000L(\d+)\u0000/g, (_, i) => tokens[+i]).replace(/\n/g, '<br>');
+  };
 })();

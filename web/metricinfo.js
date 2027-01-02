@@ -204,12 +204,17 @@
   }, true);
   function mark(el, key, val) {
     if (!key || el.hasAttribute('data-mi')) return;
+    // r379 (Federica 17:20): mai due icone info sullo stesso riquadro/intestazione
+    if (el.parentElement && el.parentElement.closest('[data-mi]')) return;
+    if (el.querySelector('[data-mi], .miI')) return;
     el.setAttribute('data-mi', key);
     if (val) el.setAttribute('data-mi-val', val);
     el.style.cursor = 'pointer';
     el.setAttribute('title', 'Tocca per la spiegazione');
     const lab = el.querySelector('span,small,b') || el;
-    if (lab && !lab.querySelector('.miI')) { const s = document.createElement('span'); s.className = 'miI'; s.textContent = ' ⓘ'; s.style.opacity = '.55'; lab.appendChild(s); }
+    if (lab && !lab.querySelector('.miI') && !el.querySelector('.miI') && !String(lab.textContent || '').includes('ⓘ')) {
+      const s = document.createElement('span'); s.className = 'miI'; s.textContent = ' ⓘ'; s.style.opacity = '.55'; lab.appendChild(s);
+    }
   }
   function scan() {
     const roots = ['body']; // tutte le viste: Profilo, home, Statistiche, anteprima cliente

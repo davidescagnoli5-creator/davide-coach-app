@@ -764,7 +764,7 @@ async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCu
    if($('gRx'))$('gRx').onclick=()=>stopG(false);
    if($('gRs'))$('gRs').onclick=()=>stopG(true);
    mr.ondataavailable=x=>{if(x.data&&x.data.size)ch.push(x.data);};
-   mr.onstop=()=>{const dur=(Date.now()-t0)/1000;if(!sendIt||dur<0.5||!ch.length)return;const mime=(mr.mimeType||ch[0].type||'audio/webm').split(';')[0],ext=/mp4|aac|m4a/.test(mime)?'m4a':/ogg/.test(mime)?'ogg':'webm';sendG('',new File(ch,`vocale-${Date.now()}.${ext}`,{type:mime}));};
+   mr.onstop=async ()=>{const dur=(Date.now()-t0)/1000;if(!sendIt||dur<0.5||!ch.length)return;const rawMime=(mr.mimeType||ch[0].type||'audio/webm').split(';')[0];let blob=new Blob(ch,{type:rawMime}),mime=rawMime,ext=/mp4|aac|m4a/.test(mime)?'m4a':/ogg/.test(mime)?'ogg':'webm';if(window.toWavBlob&&!/mp4|aac|m4a/i.test(rawMime)){const c=await window.toWavBlob(blob,300,16000);blob=c.blob;mime=c.mime;ext=c.ext;}sendG('',new File([blob],`vocale-${Date.now()}.${ext}`,{type:mime}));};
    mr.start(250);
  };
  box.querySelectorAll('[data-pin-seen]').forEach(b=>b.onclick=()=>{const seen=JSON.parse(localStorage.getItem('dcPinSeen:'+me.id)||'{}');seen[b.dataset.pinSeen]=Date.now();localStorage.setItem('dcPinSeen:'+me.id,JSON.stringify(seen));renderGroup();});
@@ -1249,9 +1249,13 @@ async function finishRec() {
   if ($('chS')) { $('chS').hidden = false; $('chR').hidden = true; $('chS').classList.remove('hold'); }
   const dur = (Date.now() - r.t0) / 1000;
   if (!r.send || dur < 0.8 || !r.chunks.length) return;
-  const mime = (r.mr.mimeType || r.chunks[0].type || 'audio/webm').split(';')[0];
-  const ext = /mp4|aac|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm';
-  const blob = new Blob(r.chunks, { type: mime });
+  const rawMime = (r.mr.mimeType || r.chunks[0].type || 'audio/webm').split(';')[0];
+  let blob = new Blob(r.chunks, { type: rawMime });
+  let mime = rawMime, ext = /mp4|aac|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm';
+  if (window.toWavBlob && !/mp4|aac|m4a/i.test(rawMime)) {
+    const conv = await window.toWavBlob(blob, 300, 16000);
+    blob = conv.blob; mime = conv.mime; ext = conv.ext;
+  }
   const p = pair(); const path = `${p.client_id}/${p.pro_id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   $('chMic') && ($('chMic').disabled = true);
   const upEl = document.createElement('div'); upEl.className = 'ch-up'; upEl.setAttribute('role', 'status');

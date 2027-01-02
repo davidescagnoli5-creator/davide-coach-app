@@ -8,7 +8,7 @@ import { gemini, hasGemini, hasCF, cfError, keyInfo } from './_gemini.mjs';
 import { aiText, coachAi } from './_ai.mjs';
 import { assist, looks, SAMPLE, SAMPLE_CLIENT, SAMPLE_BOZZA, SAMPLE_INVIA, SAMPLE_MAPPA, SAMPLE_MAPPA0 } from './_assist.mjs';
 import { aiComplete, aiGate, appComplete } from './_byok.mjs';
-import { withScience, validateScienceText } from './_science.mjs';
+import { withScience, validateScienceText, wantsSources } from './_science.mjs';
 import live, { cors, ping as livePing } from './_live.mjs';
 import { davideVideoGuide, appendRequestedVideos } from './_videoclienti.mjs';
 import { readScale } from './_scale.mjs';
@@ -260,11 +260,16 @@ export default async function handler(req, res) {
     messages = (Array.isArray(b.messages) ? b.messages : []).slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) }));
     if (!messages.length) return res.status(400).json({ error: 'nessun messaggio' });
   }
+  const reqText0 = b.mode === 'reply' ? String(((Array.isArray(b.conv) ? b.conv : []).filter(m => m.from !== 'coach').slice(-1)[0] || {}).text || '') : String((messages.filter(m => m.role === 'user').slice(-1)[0] || {}).content || '');
+  const showSources = b.showSources === true || wantsSources([{ role: 'user', content: reqText0 }]);
+  if (!showSources) {
+    system += '\nSTILE RISPOSTA: rispondi in modo diretto, pratico e nel metodo Davide (massimo una domanda finale se serve). NON citare [S#], autori, studi, riviste, PMID, DOI e NON aggiungere alcuna sezione "Fonti" perché l\'utente non ha chiesto riferimenti bibliografici.';
+  }
   try {
     // messaggio del mattino (morning.js): niente letteratura scientifica, il cliente non deve vedere studi, PMID o DOI
     const noSci = b.mode !== 'reply' && (b.purpose === 'morning' || b.science === false);
-    const r = await aiComplete(tokenOf(req), { system, messages, maxTokens: 1200, science: !noSci });
-    const reqText = b.mode === 'reply' ? String(((Array.isArray(b.conv) ? b.conv : []).filter(m => m.from !== 'coach').slice(-1)[0] || {}).text || '') : String((messages.filter(m => m.role === 'user').slice(-1)[0] || {}).content || '');
+    const r = await aiComplete(tokenOf(req), { system, messages, maxTokens: 1200, science: !noSci, showSources });
+    const reqText = reqText0;
     return res.json({ text: vGuide ? appendRequestedVideos(r.text, reqText) : r.text, model: r.model });
   } catch (e) {
     if (e.code === 'BYOK_BLOCKED') return res.status(403).json({ error: e.message });
@@ -275,7 +280,7 @@ export default async function handler(req, res) {
   let last = null;
   const sci = await withScience(system, messages, { science: !(b.mode !== 'reply' && (b.purpose === 'morning' || b.science === false)) }); system = sci.system;
   for (const model of MODELS) {
-    try { const r = await generateText({ model, system, messages, maxOutputTokens: 600, providerOptions: { gateway: { disallowPromptTraining: true } } }); if (r.text) { const reqText = b.mode === 'reply' ? String(((Array.isArray(b.conv) ? b.conv : []).filter(m => m.from !== 'coach').slice(-1)[0] || {}).text || '') : String((messages.filter(m => m.role === 'user').slice(-1)[0] || {}).content || ''); return res.json({ text: vGuide ? appendRequestedVideos(validateScienceText(r.text.trim(), sci.evidence), reqText) : validateScienceText(r.text.trim(), sci.evidence), model, science: sci.evidence }); } }
+    try { const r = await generateText({ model, system, messages, maxOutputTokens: 600, providerOptions: { gateway: { disallowPromptTraining: true } } }); if (r.text) { const reqText = reqText0; return res.json({ text: vGuide ? appendRequestedVideos(validateScienceText(r.text.trim(), sci.evidence, { showSources }), reqText) : validateScienceText(r.text.trim(), sci.evidence, { showSources }), model, science: showSources ? sci.evidence : null }); } }
     catch (e) { last = e; }
   }
   res.status(502).json({ error: 'AI non disponibile' + (last ? ': ' + String(last.message || last).slice(0, 160) : '') });
