@@ -90,7 +90,12 @@ body.tr-fsx .tabs{display:none!important}
 .tr-pl span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:68px;height:68px;border-radius:50%;background:rgba(11,13,18,.72);color:var(--tx-onacc,#fff);font-size:28px;display:grid;place-items:center;padding-left:5px}
 #tr table.tr-sets{border-collapse:collapse;width:100%;max-width:520px;font-size:15px}
 #tr table.tr-sets td,#tr table.tr-sets th{padding:5px 6px;text-align:left;border-bottom:1px solid var(--line)}
-#tr table.tr-sets input,.trLg table.tr-sets input{min-height:40px;padding:6px 8px;font-size:16px;width:90px;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+#tr table.tr-sets input,.trLg table.tr-sets input{min-height:40px;padding:6px 28px 6px 8px;font-size:16px;width:104px;box-sizing:border-box;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.tr-inpW{position:relative;display:inline-flex;align-items:center;max-width:100%}
+@media(max-width:700px){.tr-inpW{width:100%}}
+.tr-cp1{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:24px;height:24px;border:0;background:transparent;color:var(--mut,#64748b);cursor:pointer;display:grid;place-items:center;padding:0;border-radius:6px;opacity:.75}
+.tr-cp1:hover,.tr-cp1:active{opacity:1;background:var(--ice,#eef5ff);color:var(--blu,#1572e8)}
+.tr-cp1 svg{width:15px;height:15px;display:block;pointer-events:none}
 .tr-pvf{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0 8px;background:var(--ice);font-size:14px;line-height:1.45}
 .tr-pvf-row{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;margin:2px 0}
 .tr-pvf-tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:2px 7px;border-radius:99px;background:var(--bg);border:1px solid var(--line);margin-right:4px}
@@ -1891,8 +1896,8 @@ function drawSession() {
       ${s.skip ? `<div class="trSkB" role="status" data-pt-keep><span class="grow"><b>⤼ Esercizio saltato.</b> Il coach lo vede nel report.</span><button type="button" class="chip" data-unskip="${k}">↩ Riprendi esercizio</button></div>` : ''}${specHtml(it,ex)}
       ${sg.why && !s.swapped ? `<div class="tr-sug">${esc(sg.why)}</div>` : ''}${correctionHtml(s.ex)}<div data-hx="${s.ex}" data-secs="${isSecs(it.reps)?1:0}">${histBlock(s.ex,isSecs(it.reps))}</div>
       ${(() => { const vid = video(ex); const tech = ex.notes || ''; /* r264: descrizione tecnica CoachPlus esatta (ex.notes); nota prescrizione separata nelle specifiche, mai accodata/duplicata */ const v = (vid || '<div class="tr-novid">▶<br>Video non disponibile per questo esercizio</div>') + `<div class="tr-note tr-tech"><b>Descrizione tecnica</b>\n${esc(tech || 'Descrizione tecnica non ancora inserita per questo esercizio.')}</div>`; if (S.startedAt) return `<button type="button" class="tr-fbt" data-vidpop="${k}" aria-haspopup="dialog">▶ Video e descrizione tecnica</button><div class="tr-fold" hidden>${v}</div>`; const f = foldGet().includes(+s.ex); return `<button type="button" class="tr-fbt" data-fold="${s.ex}" aria-expanded="${!f}">${f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'}</button><div class="tr-fold"${f ? ' hidden' : ''}>${v}</div>`; })()}
-      ${todayHtml(it)}<table class="tr-sets"><tr><th>Serie</th><th>Kg</th><th>${isSecs(it.reps)?'Secondi':'Ripetizioni'}</th><th>Fatta</th></tr>${s.sets.map((x, j) => `<tr${S.guided&&!x.done&&s.sets.findIndex(y=>!y.done)===j?' class="tr-cur"':''}><td>${j + 1}</td><td><input data-i="${k}" data-j="${j}" data-f="load" value="${esc(x.load)}" inputmode="decimal"></td><td><input data-i="${k}" data-j="${j}" data-f="reps" value="${esc(x.reps)}" inputmode="numeric" placeholder="${esc(range(it.reps)[1] || '')}"></td><td><button type="button" class="chk ${x.done ? 'on' : ''}" data-i="${k}" data-j="${j}" data-done aria-label="Serie fatta"></button></td></tr>`).join('')}</table>${restRow(it)}
-      <div class="tr-row"><button type="button" class="chip" data-add="${k}">+ Serie</button><button type="button" class="chip" data-cp-set="${k}" title="Copia peso e ripetizioni dell'ultima serie compilata">📋 Copia serie</button><button type="button" class="chip" data-ps-set="${k}" title="Incolla peso e ripetizioni copiati nella prossima serie">📥 Incolla</button>${alts.length || s.swapped ? `<select data-swap="${k}" style="max-width:240px;min-height:40px"><option value="">Cambia con alternativa…</option>${s.swapped ? `<option value="${it.ex}">↩ ${esc(orig.name)}</option>` : ''}${alts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}<label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label><button type="button" class="chip" data-th="${s.ex}">💬 Note e risposte${nN ? `<span class="tr-nb" data-note-badge="${s.ex}">${nN}</span>` : ''}</button></div>
+      ${todayHtml(it)}<table class="tr-sets"><tr><th>Serie</th><th>Kg</th><th>${isSecs(it.reps)?'Secondi':'Ripetizioni'}</th><th>Fatta</th></tr>${s.sets.map((x, j) => `<tr${S.guided&&!x.done&&s.sets.findIndex(y=>!y.done)===j?' class="tr-cur"':''}><td>${j + 1}</td><td><span class="tr-inpW"><input data-i="${k}" data-j="${j}" data-f="load" value="${esc(x.load)}" inputmode="decimal"><button type="button" class="tr-cp1" data-cp1="${k}|${j}|load" aria-label="Copia o incolla kg serie ${j + 1}" title="Copia nella serie sotto (o incolla se vuoto)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></span></td><td><span class="tr-inpW"><input data-i="${k}" data-j="${j}" data-f="reps" value="${esc(x.reps)}" inputmode="numeric" placeholder="${esc(range(it.reps)[1] || '')}"><button type="button" class="tr-cp1" data-cp1="${k}|${j}|reps" aria-label="Copia o incolla ripetizioni serie ${j + 1}" title="Copia nella serie sotto (o incolla se vuoto)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></span></td><td><button type="button" class="chk ${x.done ? 'on' : ''}" data-i="${k}" data-j="${j}" data-done aria-label="Serie fatta"></button></td></tr>`).join('')}</table>${restRow(it)}
+      <div class="tr-row"><button type="button" class="chip" data-add="${k}">+ Serie</button>${alts.length || s.swapped ? `<select data-swap="${k}" style="max-width:240px;min-height:40px"><option value="">Cambia con alternativa…</option>${s.swapped ? `<option value="${it.ex}">↩ ${esc(orig.name)}</option>` : ''}${alts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}<label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label><button type="button" class="chip" data-th="${s.ex}">💬 Note e risposte${nN ? `<span class="tr-nb" data-note-badge="${s.ex}">${nN}</span>` : ''}</button></div>
       <div data-med="${k}">${medHtml(s.files, k, upsOf(draftKey(w.id), k))}</div>
       <input type="text" data-i="${k}" data-f="note" value="${esc(s.note)}" placeholder="Nota per il coach su questo esercizio (facoltativa)" style="margin-top:8px">
       <div class="tr-row">${k < N - 1 ? `<button type="button" class="btn" data-go="${k + 1}">Prossimo esercizio ›</button>` : ''}${s.skip || (s.sets.length && s.sets.every(y => y.done)) ? '' : `<button type="button" class="chip" data-skip="${k}">${s.sets.some(y => y.done) ? 'Salta le serie rimaste' : 'Salta esercizio'}</button>`}<button type="button" class="chip" data-go="-1">Tutti gli esercizi</button></div></div>`; }).join('')}
@@ -1906,6 +1911,35 @@ function drawSession() {
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.share) { const l = LOGS.find(x => x.id === +t.dataset.share); if (l && window.SHARE) window.SHARE.open(l, LOGS); return; }
     if (t.dataset.vidpop != null) { const k = +t.dataset.vidpop, s = S.items[k]; const ex = exById(s && s.ex) || exById(w.items[k] && w.items[k].ex); if (ex) exVideo(ex); return; }
+    if (t.dataset.cp1) {
+      const [ks, js, f] = t.dataset.cp1.split('|'), k = +ks, j = +js;
+      const sets = (S.items[k] && S.items[k].sets) || [], cur = sets[j];
+      if (!cur) return;
+      const val = String(cur[f] ?? '').trim();
+      const exEl = box.querySelector(`.tr-ex[data-k="${k}"]`);
+      if (val !== '') {
+        try { sessionStorage.setItem('trClip:' + f, val); } catch (err) {}
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(val).catch(() => {});
+        // 1-click: copia nella serie successiva (se esiste)
+        const nxt = sets[j + 1] ? j + 1 : sets.findIndex((y, idx) => idx > j && String(y[f] ?? '').trim() === '');
+        if (nxt >= 0 && sets[nxt]) {
+          sets[nxt][f] = val; saveS();
+          const ni = exEl && exEl.querySelector(`input[data-i="${k}"][data-j="${nxt}"][data-f="${f}"]`);
+          if (ni) ni.value = val;
+          return toast(`Copiato ${val} nella serie ${nxt + 1}`);
+        }
+        return toast(`Copiato ${val}`);
+      } else {
+        // Campo vuoto: incolla con 1 click dalla serie sopra o dall'ultimo valore copiato
+        let v = (j > 0 && sets[j - 1] && String(sets[j - 1][f] ?? '').trim()) || '';
+        if (!v) { try { v = sessionStorage.getItem('trClip:' + f) || ''; } catch (err) {} }
+        if (!v) return toast('Nessun valore da incollare');
+        cur[f] = v; saveS();
+        const ci = exEl && exEl.querySelector(`input[data-i="${k}"][data-j="${j}"][data-f="${f}"]`);
+        if (ci) ci.value = v;
+        return toast(`Incollato ${v} nella serie ${j + 1}`);
+      }
+    }
     if (t.dataset.cpSet != null) {
       const k = +t.dataset.cpSet, sets = (S.items[k] && S.items[k].sets) || [];
       const src = [...sets].reverse().find(y => String(y.load ?? '').trim() !== '' && String(y.reps ?? '').trim() !== '')
