@@ -1,4 +1,4 @@
-// r376 (Davide 02/01): copia/incolla serie, condividi allenamento passato, previsto/fatto lato coach, vocale normalizzato.
+// r376 (Davide 02/01): copia/incolla serie, condividi allenamento passato, previsto/fatto lato coach, vocale normalizzato, Segna come già lette.
 // node tools/screens/r376-quattro.js
 const { serve, page, PRO } = require('./mock'); const { chromium } = require('playwright'); const fs = require('fs'), cp = require('child_process');
 let fail = 0; const ok = (c, m, x) => { console.log((c ? 'OK  ' : 'ERR ') + m + (!c && x !== undefined ? ' → ' + JSON.stringify(x) : '')); if (!c) fail++; };
