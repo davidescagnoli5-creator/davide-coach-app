@@ -25,5 +25,22 @@
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return { b64: btoa(bin), mime: 'audio/wav', dur };
   }
+  async function toWavBlob(blob, maxSec = 300, rate = 16000) {
+    const rawMime = String((blob && blob.type) || 'audio/webm').split(';')[0];
+    if (/mp4|aac|m4a|wav/i.test(rawMime)) {
+      return { blob, mime: rawMime === 'audio/m4a' ? 'audio/mp4' : rawMime, ext: /wav/i.test(rawMime) ? 'wav' : 'm4a' };
+    }
+    try {
+      const wv = await toWav(blob, maxSec, rate);
+      const bin = atob(wv.b64);
+      const u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      return { blob: new Blob([u8], { type: 'audio/wav' }), mime: 'audio/wav', ext: 'wav' };
+    } catch (e) {
+      const ext = /ogg/i.test(rawMime) ? 'ogg' : 'webm';
+      return { blob, mime: rawMime, ext };
+    }
+  }
   window.toWav = toWav;
+  window.toWavBlob = toWavBlob;
 })();

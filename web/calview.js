@@ -51,7 +51,8 @@
 .cvS{max-height:min(62vh,640px);overflow-y:auto;padding-top:8px;grid-column:1/-1;display:grid;grid-template-columns:44px repeat(var(--n),minmax(0,1fr))}
 .cvH{position:relative}.cvH div{height:${HH}px;font-size:10.5px;color:var(--mut);text-align:right;padding-right:6px;transform:translateY(-7px)}
 .cvD{position:relative;border-left:1px solid var(--line);background:repeating-linear-gradient(to bottom,transparent 0 ${HH - 1}px,var(--line) ${HH - 1}px ${HH}px);cursor:cell}
-.cvE,.cvChip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
+.cvE,.cvChip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-y}
+body.cvDragging .cvE,body.cvDragging .cvChip{touch-action:none}
 .cvE.cvMov,.cvChip.cvMov{cursor:grab}
 .cvLink{color:inherit;text-decoration:underline;text-underline-offset:2px;word-break:break-all}
 .cvF .cvLink{color:var(--blu)}
@@ -365,7 +366,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
   const D = { t: null, tp: null, e: null, src: null, x0: 0, y0: 0, lx: 0, ly: 0, on: false, gh: null, off: 0, tgt: null, quiet: 0, scr: null, mode: 'move', newEnd: null, pid: null, touch: false, scroll: false, scrolled: 0 };
   const canMove = e => !!e && ((e.k === 'dev' && natEdit() && (S.cals.find(c => c.id === e.calId) || { w: true }).w !== false) || (e.k === 'g' && S.gon && e.writable) || (e.k === 'app' && isPro() && !S.tgt));
   const pt = ev => ({ x: ev.clientX, y: ev.clientY });
-  const LONGPRESS = 330, LONGPRESS_RESIZE = 220, MOVE_MOUSE = 5, MOVE_TOUCH = 14;
+  const LONGPRESS = 450, LONGPRESS_RESIZE = 260, MOVE_MOUSE = 5, MOVE_TOUCH = 8;
   function dStart(ev) {
     if (D.pid != null || (ev.pointerType === 'mouse' && ev.button > 0)) return;
     if (ev.target.closest && ev.target.closest('a[data-cvlink]')) return; // il drag non parte da un link

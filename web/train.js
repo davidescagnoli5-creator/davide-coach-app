@@ -370,7 +370,7 @@ async function loadPro() {
   exFull = false;
   const essential = await Promise.allSettled([
     q(sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'),7000),
-    q(sb.from('workout_logs').select('id,client_id,pro_id,name,done_at,seen_at,feeling,note,data').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(30),7000),
+    q(sb.from('workout_logs').select('id,client_id,pro_id,workout_id,name,done_at,seen_at,feeling,note,data').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(30),7000),
     q(sb.from('exercise_notes').select('id,client_id,pro_id,exercise_id,sender,body,file_name,read_at,created_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(100),7000)
   ]);
   if (essential[0].status==='fulfilled') CL=essential[0].value;
@@ -396,7 +396,7 @@ window.trainOpen = async (clientId, logId) => {
   if (!(await trWaitReady())) return; /* r213: aperto da notifica a freddo, aspetta l'accesso invece di non fare nulla */
   if (prof.role !== 'pro') return;
   if (logId && !LOGS.some(x => x.id === +logId)) { /* r213: allenamento più vecchio degli ultimi 30 → si legge quello preciso */
-    try { const r = await sb.from('workout_logs').select('id,client_id,pro_id,name,done_at,seen_at,feeling,note,data').eq('id', +logId).maybeSingle(); if (r.data) { LOGS.push(r.data); LOGS.sort(byDone); if (!clientId) clientId = r.data.client_id; } } catch (e) {} }
+    try { const r = await sb.from('workout_logs').select('id,client_id,pro_id,workout_id,name,done_at,seen_at,feeling,note,data').eq('id', +logId).maybeSingle(); if (r.data) { LOGS.push(r.data); LOGS.sort(byDone); if (!clientId) clientId = r.data.client_id; } } catch (e) {} }
   if (clientId) { selClient = clientId; trOnlyIds = null; /* tutte le schede: il filtro del programma aperto prima svuotava l'elenco */ tab = 'plans'; WK = []; wkBusy = clientId; wkErr = ''; if (!logId) draw(); try { await reloadWK(null); } catch (e) { try { await reloadWK(null); } catch (x) { if (selClient === clientId) wkErr = clientId; } } if (wkBusy === clientId) wkBusy = ''; if (selClient !== clientId) return; }
   if (logId) tab = 'done';
   draw(); if (logId) logDetail(+logId);
@@ -558,20 +558,42 @@ function renderLogExercises(l, wk) {
 async function logDetail(id, from) { // from: {parent, ex} quando si apre da una notifica, con il programma del cliente sotto (r375)
   const l = LOGS.find(x => x.id === id); if (!l) return;
   let wk = l.workout_id ? (WK.find(w => +w.id === +l.workout_id) || wkCache[l.workout_id]) : null;
-  const needWk = !wk && !!l.workout_id;
+  const needWk = !wk;
   const o = overlay(`${from && from.parent ? '<button type="button" class="chip trBack" data-x>‹ Programma completo</button>' : ''}<h2>${esc(clName(l.client_id))} · ${esc(l.name)}</h2><p class="note">${fmtD(l.done_at)}${logFeel(l).length ? ' · faccine ' + esc(logFeel(l).join(' ')) : ''}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</p>${l.note ? `<div class="tr-pr">${esc(l.note)}</div>` : ''}
     <div data-log-ex>${renderLogExercises(l, needWk ? undefined : wk)}</div>
     <div class="tr-ft"><button type="button" class="chip" data-unseen title="Torna tra gli allenamenti da vedere, con il numero sulla voce">Segna come non visualizzato</button><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button></div>`);
   hydrate(o);
   if (needWk) {
-    q(sb.from('workouts').select('id,name,items,weeks,start_date,note').eq('id', l.workout_id).maybeSingle(), 10000).then(r => {
-      wkCache[l.workout_id] = r || null;
+    (async () => {
+      let found = null;
+      // 1) Ricerca diretta per workout_id (anche archiviata)
+      if (l.workout_id) {
+        try { found = await q(sb.from('workouts').select('id,name,items,weeks,start_date,note').eq('id', l.workout_id).maybeSingle(), 10000); } catch (e) {}
+      }
+      // 2) Fallback per nome seduta tra le schede del cliente (es. log vecchi senza workout_id)
+      if (!found && l.client_id) {
+        try {
+          const baseName = String(l.name || '').replace(/\s*·\s*sett\.\s*\d+\s*$/i, '').trim().toLowerCase();
+          const allW = await q(sb.from('workouts').select('id,name,items,weeks,start_date,note').eq('client_id', l.client_id).limit(120), 10000);
+          if (Array.isArray(allW) && allW.length) {
+            const logExIds = new Set((l.data || []).map(x => +x.ex).filter(Boolean));
+            found = allW.find(w => String(w.name || '').trim().toLowerCase() === baseName)
+              || allW.find(w => (w.items || []).some(i => logExIds.has(+i.ex)) && String(w.name || '').toLowerCase().includes(baseName.slice(0, 12)))
+              || null;
+          }
+        } catch (e) {}
+      }
+      // 3) Fallback sullo storico versioni plan_history (schede eliminate/archiviate)
+      if (!found && l.workout_id && l.client_id) {
+        try {
+          const ph = await q(sb.from('plan_history').select('plan').eq('client_id', l.client_id).eq('kind', 'workout').eq('ref_id', l.workout_id).order('created_at', { ascending: false }).limit(1), 8000);
+          if (Array.isArray(ph) && ph[0] && ph[0].plan && Array.isArray(ph[0].plan.items)) found = ph[0].plan;
+        } catch (e) {}
+      }
+      if (l.workout_id) wkCache[l.workout_id] = found || null;
       const hostEx = o.isConnected && o.querySelector('[data-log-ex]');
-      if (hostEx) { hostEx.innerHTML = renderLogExercises(l, r || null); hydrate(hostEx); }
-    }, () => {
-      const hostEx = o.isConnected && o.querySelector('[data-log-ex]');
-      if (hostEx) { hostEx.innerHTML = renderLogExercises(l, null); hydrate(hostEx); }
-    });
+      if (hostEx) { hostEx.innerHTML = renderLogExercises(l, found || null); hydrate(hostEx); }
+    })();
   }
   o.addEventListener('click', async e => {
     if (e.target.closest('[data-unseen]')) { o.remove(); setSeen(l, false); return; }
@@ -627,8 +649,11 @@ async function thread(clientId, exId, parent) {
   const ca=o.querySelector('#trCorrArch'); if(ca)ca.onclick=async()=>{ca.disabled=true;try{await q(sb.from('exercise_notes').insert({client_id:cId,pro_id:proId,exercise_id:exId,sender:me.id,body:'[correzione archiviata]',workout_id:openW&&openW.id||null}));toast('Correzione archiviata');await load()}catch(x){ca.disabled=false;toast('Non archiviata: '+(x.message||x))}};
   o.querySelector('#trFi').onchange = e => { file = e.target.files[0] || null; o.querySelector('#trFn').textContent = file ? file.name : ''; };
   // vocali di risposta nelle note esercizio (Davide 16/12): coach e cliente, come i vocali della chat
-  const mic = o.querySelector('#trMic'); if (mic) vnWire(mic, o, async (blob, dur) => {
-    const mime = (blob.type || 'audio/webm').split(';')[0], ext = /mp4|aac|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm';
+  const mic = o.querySelector('#trMic'); if (mic) vnWire(mic, o, async (rawBlob, dur) => {
+    const conv = window.toWavBlob ? await window.toWavBlob(rawBlob) : null;
+    const blob = (conv && conv.blob) || rawBlob;
+    const mime = (conv && conv.mime) || (blob.type || rawBlob.type || 'audio/webm').split(';')[0];
+    const ext = (conv && conv.ext) || (/wav/.test(mime) ? 'wav' : /mp4|aac|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm');
     const nm = 'Vocale ' + Math.floor(dur / 60) + ':' + String(Math.round(dur % 60)).padStart(2, '0');
     const f = new File([blob], `vocale-${Date.now()}.${ext}`, { type: mime });
     const fp = await upFile(cId, proId, f);
@@ -818,7 +843,7 @@ function vnWire(btn, o, send) {
     let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
     catch (e) { if (R === r) { R = null; ui(); } toast('Serve il permesso del microfono: attivalo nelle impostazioni del browser o del telefono.'); return; }
     r.stream = stream; if (R !== r) { stream.getTracks().forEach(t => t.stop()); return; } // fermato prima che il microfono partisse
-    const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
     const mr = r.mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined);
     mr.ondataavailable = e => { if (e.data && e.data.size) r.chunks.push(e.data); }; mr.onstop = () => done(r);
     r.t0 = Date.now(); mr.start(250); r.timer = setInterval(tick, 250); tick();
@@ -1037,7 +1062,18 @@ function drawPlans() {
   if (window.PLANTAB && $('trTree')) PLANTAB.sw($('trTree'), { kind: 'wk', cid: selClient, name: clName(selClient), ids: trOnlyIds && trOnlyIds.length ? trOnlyIds.map(Number) : null, ver: WK.map(w => w.id + ':' + (w.updated_at || '') + (w.archived ? 'a' : '') + ((w.cycle || {}).st || '')).join() }); // «Elenco | Tabella» (plantab.js)
   if (isAll) { const a = $('trAll'); if (trQ0) a._pcFocus = 1; PCAT.wkList(a, { CL, noClient: true, q: trQ0, open: (cid, ids) => { trQ0 = ''; cycDone(cid, ids); } }); trQ0 = ''; }
   const rt = $('trRetry'); if (rt) rt.onclick = () => window.trainOpen(selClient);
-  const sa = $('trShowAll'); if (sa) sa.onclick = async () => { trOnlyIds = null; try { await reloadWK(null); } catch (x) { toast('Non riuscito: ' + (x.message || x)); } drawPlans(); };
+  const sa = $('trShowAll'); if (sa) sa.onclick = async () => {
+    sa.disabled = true; sa.textContent = 'Carico tutti i programmi…';
+    try { sessionStorage.removeItem('trQKeep'); } catch (e) {}
+    try {
+      await reloadWK(null);
+      trOnlyIds = null; trPC = null;
+    } catch (x) {
+      try { await reloadWK(null); trOnlyIds = null; trPC = null; }
+      catch (x2) { toast('Non riuscito: ' + (x2.message || x2)); }
+    }
+    drawPlans();
+  };
   const tq = $('trQ'); if (tq) tq.oninput = () => { try { sessionStorage.setItem('trQKeep', tq.value); } catch (e) {} if (!tq.value.trim()) return; trOnlyIds = null; trQ0 = tq.value; selClient = '*'; WK = []; drawPlans(); };
   $('trC').onchange = async e => { trOnlyIds = null; const c = selClient = e.target.value; WK = []; try { await reloadWK(null); } catch (x) { if (selClient === c) wkErr = c; } drawPlans(); };
   $('trWN').onclick = () => wEditor(null);

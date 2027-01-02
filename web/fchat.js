@@ -173,7 +173,7 @@
     if (!canRec()) { toast('Microfono non disponibile qui: apri Meridian nel browser del telefono e consenti il microfono.'); return false; }
     let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
     catch (e) { toast(e && e.name === 'NotAllowedError' ? 'Permesso microfono negato: nelle impostazioni del sito nel browser consenti il microfono per Meridian e riprova.' : e && e.name === 'NotFoundError' ? 'Nessun microfono trovato su questo dispositivo.' : 'Microfono non avviato: chiudi altre app che lo usano e riprova.'); return false; }
-    const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
     let mr; try { mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined); } catch (e) { stream.getTracks().forEach(t => t.stop()); toast('Registrazione non disponibile su questo dispositivo.'); return false; }
     VR = { cid, f, mr, stream, chunks: [], t0: Date.now(), send: false, lock: false };
     mr.ondataavailable = e => { if (e.data && e.data.size && VR) VR.chunks.push(e.data); };
@@ -188,9 +188,13 @@
     if (r.done) return; r.done = true;
     const dur = (Date.now() - r.t0) / 1000; if (!r.send) return;
     if (dur < 0.8 || !r.chunks.length) { toast('Vocale troppo corto: tieni premuto mentre parli.'); return; }
-    const mime = (r.mr.mimeType || r.chunks[0].type || 'audio/webm').split(';')[0];
-    const ext = /mp4|aac|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm';
-    const blob = new Blob(r.chunks, { type: mime }); const cid = r.cid;
+    const rawMime = (r.mr.mimeType || r.chunks[0].type || 'audio/webm').split(';')[0];
+    const rawBlob = new Blob(r.chunks, { type: rawMime });
+    const conv = window.toWavBlob ? await window.toWavBlob(rawBlob) : null;
+    const blob = (conv && conv.blob) || rawBlob;
+    const mime = (conv && conv.mime) || (blob.type || rawMime || 'audio/webm').split(';')[0];
+    const ext = (conv && conv.ext) || (/wav/.test(mime) ? 'wav' : /mp4|aac|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm');
+    const cid = r.cid;
     const path = `${cid}/${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
     const box = M[cid] || (M[cid] = { list: [] }); const tmp = { client_id: cid, pro_id: me.id, sender: me.id, kind: 'audio', duration: Math.round(dur * 10) / 10, body: '', id: 'tmp' + Date.now(), created_at: new Date().toISOString(), pending: true };
     box.list.push(tmp); paintMsgs(cid, true);

@@ -515,10 +515,34 @@
       x.innerHTML = `<span class="note">Quanto ne hai mangiato?</span>${[25, 50, 75].map(v => `<button type="button" data-pp="${v}" data-pi="${i}">${v}%</button>`).join('')}<input placeholder="Cosa hai cambiato (facoltativo)" data-pn="${i}">`; return; }
     if (b.dataset.pp) { const i = +b.dataset.pi, m = M[i], k = +b.dataset.pp / 100, note = (host.querySelector(`[data-pn="${i}"]`) || {}).value || '', pr = samePlan(m, +b.dataset.pp, note); if (pr) return add(pr);
       add({ meal: m.n, kind: 'partial', name: `In parte (${b.dataset.pp}%)`, kcal: m.kcal * k, p: m.p * k, c: m.c * k, f: m.f * k, note, data: { src: 'pv', mi: i } }); return; }
-    if (b.dataset.addmeal) { const n = (prompt('Nome del pasto (es. Spuntino extra, Pre-workout, Pasto libero)') || '').trim().slice(0, 60); if (!n) return;
-      if (M.some(m => m.n.toLowerCase() === n.toLowerCase())) return toast('Questo pasto c\'è già oggi');
-      const t = (prompt('A che ora? (facoltativo, es. 16:30)') || '').trim().slice(0, 10);
-      const L = customMeals(); L.push({ n, t, custom: 1 }); localStorage.setItem('diaryMeals:' + day, JSON.stringify(L)); draw(); return picker(n, 'cerca'); }
+    if (b.dataset.addmeal) {
+      if (document.getElementById('dyAddMealOv')) return;
+      const o = document.createElement('div'); o.id = 'dyAddMealOv'; o.className = 'dyO';
+      o.innerHTML = `<div class="bx" role="dialog" aria-label="Aggiungi pasto" style="max-width:420px"><div class="hd"><h2>Aggiungi pasto</h2><button type="button" class="x" data-x aria-label="Chiudi">×</button></div>
+        <form id="dyAddMealF" style="display:grid;gap:10px">
+          <label style="display:grid;gap:4px;font-weight:700;font-size:14px">Nome del pasto<input id="dyAmN" type="text" maxlength="60" placeholder="es. Spuntino extra, Pre-workout, Pasto libero" required></label>
+          <label style="display:grid;gap:4px;font-weight:700;font-size:14px">Orario (facoltativo)<input id="dyAmT" type="time" placeholder="es. 16:30"></label>
+          <div id="dyAmErr" class="note" style="color:var(--tx-err,#c62828);min-height:1em" role="alert"></div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="chip" data-x>Annulla</button><button type="submit" class="btn" id="dyAmGo">Aggiungi pasto</button></div>
+        </form></div>`;
+      document.body.appendChild(o);
+      const inp = o.querySelector('#dyAmN'); if (inp) setTimeout(() => inp.focus(), 40);
+      o.addEventListener('click', ev => { if (ev.target === o || ev.target.closest('[data-x]')) o.remove(); });
+      let saving = false;
+      o.querySelector('#dyAddMealF').onsubmit = ev => {
+        ev.preventDefault(); if (saving) return;
+        const n = (o.querySelector('#dyAmN').value || '').trim().slice(0, 60);
+        const errEl = o.querySelector('#dyAmErr');
+        if (!n) { if (errEl) errEl.textContent = 'Inserisci il nome del pasto.'; return; }
+        if (M.some(m => m.n.toLowerCase() === n.toLowerCase())) { if (errEl) errEl.textContent = 'Questo pasto c\'è già oggi.'; return; }
+        saving = true;
+        const t = (o.querySelector('#dyAmT').value || '').trim().slice(0, 10);
+        const L = customMeals(); L.push({ n, t, custom: 1 });
+        localStorage.setItem('diaryMeals:' + day, JSON.stringify(L));
+        o.remove(); draw(); return picker(n, 'cerca');
+      };
+      return;
+    }
     if (b.dataset.fo != null) return picker(M[+b.dataset.fo].n, 'cerca');
     if (b.dataset.sc != null) return picker(M[+b.dataset.sc].n, 'scan');
   });
