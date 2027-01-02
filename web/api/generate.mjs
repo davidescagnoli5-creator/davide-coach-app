@@ -6,7 +6,8 @@ import { SB, hdr, tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, isOwner, 
 import { aiText } from './_ai.mjs';
 import { gemini, hasGemini } from './_gemini.mjs';
 import { aiComplete, aiGate, appComplete } from './_byok.mjs';
-import { withScience, validateScienceText } from './_science.mjs';
+import { withScience, validateScienceText, wantsSources } from './_science.mjs';
+import { appendRequestedVideos } from './_videoclienti.mjs';
 import { loadBases, summarize, build as buildMeal, monthNow } from './_dsmeal.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
@@ -136,8 +137,16 @@ ${progs.map(p => `${p.id} | ${p.kind} | ${p.name} | ${p.desc}`).join('\n') || '(
   // Tempo: la funzione ha 120 s (vercel.json). Ogni chiamata AI riceve il tempo che resta, così non si arriva mai al 504.
   const T0 = Date.now(), left = () => 108000 - (Date.now() - T0);
   const st = {}; // se l'AI personale va in timeout una volta, le altre chiamate di questa richiesta vanno subito all'AI dell'app
-  const ask = (content, maxTokens) => ping ? appComplete({ system, messages: [{ role: 'user', content }], json: true, maxTokens, ms: left(), quality: true })
-    : aiComplete(token, { system, messages: [{ role: 'user', content }], json: true, maxTokens, budget: left(), st, noFree: true, quality: true }); // mai il router gratuito di OpenRouter (20/12)
+  const reqStr = String(b.request || '').trim();
+  const showSources = b.showSources === true || wantsSources([{ role: 'user', content: reqStr }]);
+  const postText = async (o, ev) => {
+    if (!o || o.type !== 'text' || !o.text) return o;
+    let txt = validateScienceText(String(o.text).replace(/\\n/g, '\n'), ev, { showSources });
+    if (await isOwner(token).catch(() => false)) txt = appendRequestedVideos(txt, reqStr);
+    return { ...o, text: txt };
+  };
+  const ask = (content, maxTokens) => ping ? appComplete({ system, messages: [{ role: 'user', content }], json: true, maxTokens, ms: left(), quality: true, showSources })
+    : aiComplete(token, { system, messages: [{ role: 'user', content }], json: true, maxTokens, budget: left(), st, noFree: true, quality: true, showSources }); // mai il router gratuito di OpenRouter (20/12)
   try {
     const want = { meal: 'meal', workout: 'workout', supp: 'supp' }[b.kind];
     if (want === 'workout') { const o = await workoutSplit(); return res.json(ping ? { ...o, ms: Date.now() - T0 } : o); }
@@ -149,6 +158,7 @@ ${progs.map(p => `${p.id} | ${p.kind} | ${p.name} | ${p.desc}`).join('\n') || '(
       o = tidy(parse(r.text), lib, progs);
     }
     if (!o || (want && o.type !== want)) throw new Error('risposta incompleta o tipo errato, nessuna bozza dichiarata creata'); if (want === 'workout' && wantSessions && (o.workouts || []).length !== wantSessions) throw new Error('programma incompleto: ' + (o.workouts || []).length + '/' + wantSessions + ' sedute'); if (want === 'meal' && wantBreakfast && breakfastOf(o.meal) < wantBreakfast) throw new Error('piano incompleto: colazioni ' + breakfastOf(o.meal) + '/' + wantBreakfast); if (want === 'supp' && !(o.supp && o.supp.items || []).length) throw new Error('integrazione vuota');
+    o = await postText(o, r.science);
     return res.json({ ...o, model: r.model, ...(ping ? { ms: Date.now() - T0 } : {}) }); }
   catch (e) {
     if (e.code === 'BYOK_BLOCKED') return res.status(403).json({ error: e.message });

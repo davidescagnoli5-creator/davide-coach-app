@@ -111,13 +111,13 @@ const extra = () => () => ({
     await pc.waitForTimeout(1800);
     const infoCheck = await pc.evaluate(() => {
       const dupes = [];
-      document.querySelectorAll('[data-mi]').forEach(el => {
-        const icons = el.querySelectorAll('.miI');
+      document.querySelectorAll('[data-mi], .stCh').forEach(el => {
+        const icons = el.querySelectorAll('.miI, .stInfo');
         if (icons.length > 1) dupes.push(el.textContent.slice(0, 40));
       });
-      return { total: document.querySelectorAll('.miI').length, dupes };
+      return { total: document.querySelectorAll('.miI, .stInfo').length, dupes };
     });
-    ok(infoCheck.dupes.length === 0, 'P0 Federica 17:20: nessuna doppia icona info in Progressi', infoCheck);
+    ok(infoCheck.dupes.length === 0, 'P0 Federica 17:20 (r380): nessuna doppia icona info (.miI + .stInfo) in Progressi', infoCheck);
 
     // 1d. calview.js touch-action: pan-y quando non in drag
     const calCssOk = await pc.evaluate(() => {
@@ -167,6 +167,14 @@ const extra = () => () => ({
       };
     });
     ok(linkCheck.ok, 'P0 Coach AI: LINKIFY converte URL Drive e markdown in link cliccabili sicuri', linkCheck);
+    // 2d) r380 Dark mode Coach: txMut #000000 usa light-dark(#000000,#b8c7dc) per contrasto AA in tema scuro
+    const themeCheck = await pp.evaluate(() => {
+      if (!window.DCTHEME || !DCTHEME.apply) return { ok: true, skipped: true };
+      DCTHEME.apply({ mode: 'dark', txMut: '#000000', txBody: '#000000' });
+      const css = (document.getElementById('dcTheme') || {}).textContent || '';
+      return { ok: /--mut:light-dark\(#000000,#b8c7dc\)/.test(css) && /--ink:light-dark\(#000000,#eef3fa\)/.test(css), css: css.slice(0, 260) };
+    });
+    ok(themeCheck.ok, 'P0 r380 Dark Coach: txMut/txBody #000000 adattati con light-dark AA in tema scuro', themeCheck);
     await pp.context().close();
   } finally {
     await b.close();
