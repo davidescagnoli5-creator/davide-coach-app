@@ -1044,6 +1044,7 @@ function drawPlans() {
     open: (w, k) => wEditor(w, null, k),
     full: (g, k) => progView(g.key, k),
     ren: g => renameProg(g.W, () => drawPlans()),
+    send: g => window.PLANSYNC && PLANSYNC.assignWorkout(g, { reload: async () => { await reloadWK(); drawPlans(); } }),
     add: g => window.MCP ? MCP.addDialog({ overlay, toast, EX, exName: exNm, g, k: null, open: (draft, k) => wEditor(null, draft, k) }) : wEditor(null, { name: 'Allenamento ' + String.fromCharCode(65 + g.W.length), note: '', items: [], weeks: g.weeks, start_date: g.start, pos: ((g.W[g.W.length - 1] || {}).pos || 0) + 1, cycle: g.cyc ? (window.WARM ? WARM.forNew(g.cyc, g.W.length) : { ...g.cyc, ses: g.W.length }) : null, ...(window.PSTATE && g.W.every(w => PSTATE.hidden(w)) ? { archived: true } : {}) }),
     pstate: (g, a, btn) => trPState(g, a, btn),
     reload: async () => { await reloadWK(); drawPlans(); } });
@@ -1354,7 +1355,7 @@ function wEditor(w, draft, tv0) {
       toast(wkDraft ? `Scheda in Bozza per ${ids.length} clienti: non la vedono finché non la approvi e la invii` : `Scheda assegnata a ${ids.length} clienti`);
     } else if (w) { if (wkDraft) { row.archived = true; row.cycle = { ...(row.cycle || W.cycle || {}), st: 'draft', by: (W.cycle && W.cycle.by) || 'coach', stAt: new Date().toISOString() }; delete row.cycle.sentAt; }
       else if (window.PSTATE && PSTATE.hidden(w)) { row.archived = false; row.cycle = { ...(row.cycle || W.cycle || {}), st: 'ok', sentAt: new Date().toISOString() }; }
-      let r = await sb.from('workouts').update(row).eq('id', w.id).select().single(); if (r.error && 'cycle' in row && /cycle/i.test(r.error.message || '')) { delete row.cycle; r = await sb.from('workouts').update(row).eq('id', w.id).select().single(); if (!r.error) toast('Scheda salvata, ma il riscaldamento no: manca la colonna cycle nel database'); } if (r.error) throw r.error; const d = r.data; WK = WK.map(x => x.id === d.id ? d : x); }
+      let r = await sb.from('workouts').update(row).eq('id', w.id).select().single(); if (r.error && 'cycle' in row && /cycle/i.test(r.error.message || '')) { delete row.cycle; r = await sb.from('workouts').update(row).eq('id', w.id).select().single(); if (!r.error) toast('Scheda salvata, ma il riscaldamento no: manca la colonna cycle nel database'); } if (r.error) throw r.error; const d = r.data; WK = WK.map(x => x.id === d.id ? d : x); if (window.PLANSYNC) PLANSYNC.syncWorkout(d); }
     else { const nr = { ...row, client_id: target, pos: W.pos != null ? W.pos : WK.length }; if (W.cycle) nr.cycle = W.cycle;
       if (wkDraft) { nr.archived = true; nr.cycle = { ...(nr.cycle || {}), st: 'draft', by: (nr.cycle && nr.cycle.by) || 'coach', stAt: new Date().toISOString() }; delete nr.cycle.sentAt; }
       else if (W.archived && window.PSTATE && PSTATE.hidden(W)) nr.archived = true; /* seduta aggiunta a una bozza: resta nascosta al cliente */ let r = await sb.from('workouts').insert(nr).select().single(); if (r.error && /cycle/i.test(r.error.message || '')) { delete nr.cycle; r = await sb.from('workouts').insert(nr).select().single(); } if (r.error) throw r.error; WK.push(r.data); w = r.data; try { if (autoVal != null) localStorage.setItem(autoKey(), autoVal ? '1' : '0'); } catch (e) {} }
