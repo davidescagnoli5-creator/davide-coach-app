@@ -238,7 +238,7 @@ const safeHref=u=>/^(#[a-z]|https:\/\/app-salute-davide\.vercel\.app\/#)/.test(S
 const off=()=>{try{return !!localStorage.getItem('dc-no-popups')}catch(e){return false}};
 const hasImg=(n,role,owner)=>!!n.img||pointsFor(n,role,owner).some(x=>safeImg(x.img));
 let doneFor=null; /* un aggiornamento per apertura: poi tocca ai messaggi del coach (planmsg.js, coachpop.js) */
-function next(d){const role=roleOf(d),owner=isOwner(d),done=new Set([...(((d.prof.prefs||{}).newsSeen)||[])]);return NEWS.find(x=>visible(x,role,owner)&&hasImg(x,role,owner)&&!isSeen(x,role,done))}
+function next(d){const role=roleOf(d),owner=isOwner(d),done=new Set([...(((d.prof.prefs||{}).newsSeen)||[])]);const latest=NEWS.find(x=>visible(x,role,owner)&&hasImg(x,role,owner));return latest&&!isSeen(latest,role,done)?latest:null}
 /* vero finché c'è (o sta per comparire) il pop-up degli aggiornamenti: i messaggi del coach aspettano la sua chiusura */
 function busy(){if(document.getElementById('dcNews'))return true;const d=dc();if(!d.prof||!d.me||off())return false;if(annWait())return true;if(doneFor===d.me.id)return false;return !!next(d)}
 function pointsHtml(n,role,owner){
@@ -311,7 +311,21 @@ function show(){const d=dc();if(!d.prof||!d.me||document.getElementById('dcNews'
  o.querySelector('#dcNewsOk').onclick=close;o.querySelector('#dcNewsX').onclick=close;
  const det=o.querySelector('.dcNewsOld');if(det)det.querySelector('summary').addEventListener('click',()=>{const b=det.querySelector('[data-old]');if(!b.innerHTML)b.innerHTML=old.map(x=>pointsHtml(x,role,owner)).join('')});/* al tocco, prima che si apra: 'toggle' arriva dopo e la mostrava vuota per un attimo */
  o.addEventListener('click',e=>{const a=e.target.closest('[data-news-link]');if(!a)return;const href=a.getAttribute('href');e.preventDefault();close();if(href)location.hash=href.includes('#')?href.slice(href.indexOf('#')):href;});}
+function openHistory(){
+ const d=dc();if(!d.prof||!d.me)return;
+ const prev=document.getElementById('dcNews');if(prev)prev.remove();
+ const role=roleOf(d),owner=isOwner(d);
+ const list=NEWS.filter(x=>visible(x,role,owner));
+ css();
+ const o=document.createElement('div');o.id='dcNews';o.className='dyO dcNewsO';o.style.cssText='position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:1450;display:flex;justify-content:center';
+ const body=list.length?list.map((x,i)=>`<div style="${i?'border-top:1px solid var(--line,#e3e9f2);padding-top:14px;margin-top:14px':''}"><div class="note" style="font-size:12px;margin-bottom:6px">Aggiornamento ${esc(x.id)}</div>${pointsHtml(x,role,owner)}</div>`).join(''):'<p class="note">Nessun aggiornamento disponibile.</p>';
+ o.innerHTML=frame('📣','Novità e aggiornamenti',body,`<button type="button" class="btn" id="dcNewsOk" style="width:100%">Chiudi</button>`);
+ document.body.appendChild(o);
+ const close=()=>{if(o.isConnected)o.remove()};
+ o.querySelector('#dcNewsOk').onclick=close;o.querySelector('#dcNewsX').onclick=close;
+ o.addEventListener('click',e=>{if(e.target===o)return close();const a=e.target.closest('[data-news-link]');if(!a)return;const href=a.getAttribute('href');e.preventDefault();close();if(href)location.hash=href.includes('#')?href.slice(href.indexOf('#')):href;});
+}
 addEventListener('dc-auth',()=>setTimeout(start,400));
 if(dc().prof)setTimeout(start,400);
-window.DCNEWS={ANNUNCI,busy,hasImg,show,NEWS,pointsFor,visible,roleOf,isOwner,seenKey};
+window.DCNEWS={ANNUNCI,busy,hasImg,show,openHistory,NEWS,pointsFor,visible,roleOf,isOwner,seenKey};
 })();
