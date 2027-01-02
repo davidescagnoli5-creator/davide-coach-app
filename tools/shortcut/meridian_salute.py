@@ -27,13 +27,13 @@ def item(k, v):
     return {'WFItemType': 0, 'WFKey': txt(k), 'WFValue': v}
 
 
-def find(label, uuid):
+def find(label, uuid, days='7'):
     return {'WFWorkflowActionIdentifier': 'is.workflow.actions.filter.health.quantity', 'WFWorkflowActionParameters': {
         'UUID': uuid, 'WFContentItemFilter': {'Value': {'WFActionParameterFilterPrefix': 1, 'WFContentPredicateBoundedDate': False,
             'WFActionParameterFilterTemplates': [
                 {'Bounded': True, 'Operator': 4, 'Property': 'Type', 'Removable': False,
                  'Values': {'Enumeration': {'Value': label, 'WFSerializationType': 'WFStringSubstitutableState'}}},
-                {'Bounded': True, 'Operator': 1002, 'Property': 'Start Date', 'Removable': False, 'Values': {'Number': '7', 'Unit': 16}}]},
+                {'Bounded': True, 'Operator': 1002, 'Property': 'Start Date', 'Removable': False, 'Values': {'Number': str(days), 'Unit': 16}}]},
             'WFSerializationType': 'WFContentPredicateTableTemplate'}}}
 
 
@@ -49,7 +49,9 @@ def build():
     body = [item('p_key', tok(K, 'Text'))]
     for i, (k, label) in enumerate(METRICS):
         f, v = U(10 + i), U(40 + i)
-        acts += [find(label, f), details(f, v)]
+        # r377 (Gabriele): le pesate possono essere più distanziate di 7 giorni → 30 giorni per peso/grasso/massa magra
+        days = '30' if k in ('weight', 'fat', 'lean') else '7'
+        acts += [find(label, f, days), details(f, v)]
         body.append(item(k, tok(v, 'Value')))
         if k in SRC:  # iPhone e Apple Watch contano entrambi i passi: la fonte serve al server per non sommarli due volte
             sv = U(70 + i)
