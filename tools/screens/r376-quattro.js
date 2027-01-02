@@ -122,7 +122,32 @@ async function storicoVideo(b, origin, w) {
   const errs = (p._errs || []).filter(e => !/realtime|postgres_changes/.test(e)); ok(!errs.length, T + 'nessun errore JS', errs);
   await p.context().close();
 }
+
+async function moderazione(b, origin, w) {
+  const T = 'moderazione ' + w + ': ';
+  const msgs = [
+    { id: 701, client_id: CL0, pro_id: PRO, sender: CL0, body: 'Messaggio di prova del cliente', kind: 'text', created_at: new Date(Date.now() - 36e5).toISOString(), read_at: new Date().toISOString() },
+    { id: 702, client_id: CL0, pro_id: PRO, sender: PRO, body: 'Risposta di prova del coach', kind: 'text', created_at: new Date().toISOString(), read_at: new Date().toISOString() }];
+  const mk = async role => {
+    const p = await page(b, { role, w, h: w < 500 ? 844 : 900, mobile: w < 500, extra: () => ({ messages: msgs.map(m => ({ ...m })), workouts: [W], workout_logs: [LOG()], exercise_notes: [] }) });
+    p.setDefaultTimeout(9000); p._del = [];
+    await p.route(/rest\/v1\/messages/, async r => { if (r.request().method() !== 'DELETE') return r.fallback();
+      const id = +new URL(r.request().url()).searchParams.get('id').slice(3); p._del.push(id); return r.fulfill({ json: [{ id }] }); });
+    await p.goto(`${origin}/#messaggi`); await p.waitForTimeout(3000); return p;
+  };
+  const pro = await mk('pro');
+  const peer = pro.locator('[data-p]').first(); if (await peer.count()) { await peer.click(); await pro.waitForTimeout(1500); }
+  ok(await pro.locator('[data-del="701"]').count() === 1, T + 'coach: elimina sul messaggio del proprio cliente');
+  await pro.screenshot({ path: `${OUT}/r376-moderazione-${w}.png` });
+  if (await pro.locator('[data-del="701"]').count()) { await pro.locator('[data-del="701"]').click(); await pro.waitForTimeout(600);
+    const okB = pro.locator('.plO [data-c="ok"]'); if (await okB.count()) await okB.click(); await pro.waitForTimeout(900); }
+  ok(pro._del.join() === '701' && !(await pro.locator('body').innerText()).includes('Messaggio di prova del cliente'), T + 'messaggio cliente eliminato per tutti', pro._del);
+  await pro.context().close();
+  const cli = await mk('client');
+  ok(await cli.locator('[data-del="702"]').count() === 0, T + 'cliente: nessun elimina sul messaggio del coach');
+  await cli.context().close();
+}
 (async () => { fs.mkdirSync(OUT, { recursive: true }); const srv = await serve(9300 + Math.floor(Math.random() * 90)); const origin = `http://localhost:${srv.address().port}`; const b = await chromium.launch();
-  try { await client(b, origin, 390); await client(b, origin, 1440); await pro(b, origin, 390); await pro(b, origin, 1440); await voice(b, origin); await notif(b, origin, 390, 'client'); await notif(b, origin, 1440, 'client'); await notif(b, origin, 390, 'pro'); await notif(b, origin, 1440, 'pro'); await storicoVideo(b, origin, 390); await storicoVideo(b, origin, 1440); }
+  try { await client(b, origin, 390); await client(b, origin, 1440); await pro(b, origin, 390); await pro(b, origin, 1440); await voice(b, origin); await notif(b, origin, 390, 'client'); await notif(b, origin, 1440, 'client'); await notif(b, origin, 390, 'pro'); await notif(b, origin, 1440, 'pro'); await storicoVideo(b, origin, 390); await storicoVideo(b, origin, 1440); await moderazione(b, origin, 390); await moderazione(b, origin, 1440); }
   catch (e) { ok(false, 'eccezione ' + e.message.split('\n').slice(0, 5).join(' ')); }
   await b.close(); srv.close(); console.log(fail ? fail + ' controlli falliti' : 'tutto ok'); process.exit(fail ? 1 : 0); })();
