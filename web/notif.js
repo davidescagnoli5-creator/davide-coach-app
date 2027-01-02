@@ -186,7 +186,13 @@
       if (!inB(k) || out.some(e => e.k === k) || ['messaggi','allenamento','esecuzioni','anamnesi','agenda','idee','clienti','segnali'].includes(k)) return;
       const n = cnt(k); if (n) out.push({ k, id: 'sec:' + k, unread: true, n, type: SEC[k][0], name: SEC[k][0], at: null, text: `${n} ${n === 1 ? 'novità' : 'novità'} in ${SEC[k][0]}: ${SEC[k][1]}`, from: SEC[k][0], act: 'hash:' + k });
     });
-    return out.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0)).slice(0, 250);
+    // P0.D / P1.F: deduplica per id/evento e ordina per data
+    const seenIds = new Set();
+    return out.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0)).filter(e => {
+      const k = e.id || (e.k + '|' + e.name + '|' + e.text);
+      if (seenIds.has(k)) return false;
+      seenIds.add(k); return true;
+    }).slice(0, 250);
   }
   function drawVedere(box) {
     const tot = window.NB && NB.pair ? NB.pair('notifiche').big : 0; // grande badge = principali da vedere
@@ -300,7 +306,7 @@
     return p;
   }
 
-  const head = () => { const mu = window.MINI && MINI.unseen ? MINI.unseen() : 0; const big = window.NB && NB.pair ? NB.pair('notifiche').big : 0; return `<h1>Notifiche</h1><div class="caSeg" role="tablist">${[['vedere', 'Notifiche principali', big], ['mini', 'Mini notifiche', mu], ['badge', 'Numero rosso', 0], ['come', 'Come e quando', 0]].map(([k, l, n]) => `<button type="button" data-ntab="${k}" class="${tab === k ? 'on' : ''}">${l}${n ? ` <span class="n ntTabN">${n > 99 ? '99+' : n}</span>` : ''}</button>`).join('')}</div>`; };
+  const head = () => { const mu = window.MINI && MINI.unseen ? MINI.unseen() : 0; const big = window.NB && NB.pair ? NB.pair('notifiche').big : 0; return `<h1>Notifiche</h1><div class="caSeg" role="tablist">${[['vedere', 'Da fare', big], ['mini', 'Attività', mu], ['badge', 'Numero rosso', 0], ['come', 'Come e quando', 0]].map(([k, l, n]) => `<button type="button" data-ntab="${k}" class="${tab === k ? 'on' : ''}">${l}${n ? ` <span class="n ntTabN">${n > 99 ? '99+' : n}</span>` : ''}</button>`).join('')}</div>`; };
   function draw(box) {
     box = box || $('cp-notifiche'); if (!box || !dc().me) return;
     if (((dc().prof || {}).role) !== 'pro') return drawClient(box);

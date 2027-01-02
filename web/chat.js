@@ -230,7 +230,7 @@ async function init() {
   sb = window.supabase.createClient(CFG.url, CFG.key, { auth: Object.assign({ persistSession: true, autoRefreshToken: true, detectSessionInUrl: !VA }, VA ? { storageKey: 'dc-viewas-auth' } : {}) });
   // Esci chiude solo questo dispositivo: con lo scope predefinito (global) uscire dal telefono revocava anche
   // la sessione del tablet, che restava aperta a vista ma ogni chiamata al server falliva (session_not_found).
-  { const so = sb.auth.signOut.bind(sb.auth); sb.auth.signOut = (o) => so(Object.assign({ scope: 'local' }, o || {})); }
+  { const so = sb.auth.signOut.bind(sb.auth); sb.auth.signOut = (o) => { if (window.AUTHGUARD) AUTHGUARD.markManualLogout('sb-signout'); return so(Object.assign({ scope: 'local' }, o || {})); }; }
   // «Vedi come il cliente» (viewas.js): dentro il riquadro si entra con la sessione in sola lettura del cliente
   if (window.VIEWAS && window.VIEWAS.frame) {
     if (window.VIEWAS.expired) { root.innerHTML = '<div class="c"><h2>Vista scaduta</h2><p>Chiudi questa vista e riaprila dalla scheda del cliente.</p></div>'; return; }
@@ -238,7 +238,18 @@ async function init() {
   }
   if (window.VIDSHRINK && VIDSHRINK.wrap) VIDSHRINK.wrap(sb); // ogni video si comprime prima di partire, da qualunque sezione (vidshrink.js)
   if (window.SIGCACHE) window.SIGCACHE(sb); // indirizzi firmati delle foto riusati finché valgono (swr.js)
-  sb.auth.onAuthStateChange((ev, s) => { const u = s && s.user; if ((u && u.id) !== (me && me.id)) { me = u || null; boot(); } });
+  sb.auth.onAuthStateChange((ev, s) => {
+    const u = s && s.user;
+    if (window.AUTHGUARD) AUTHGUARD.log('auth-event:' + ev, { hasUser: !!u });
+    if (VA) { if ((u && u.id) !== (me && me.id)) { me = u || null; boot(); } return; }
+    // P0.A: mai logout spontaneo su errori transitori di rete/refresh; mai cambio ruolo silenzioso da altra scheda
+    if (!u && me && window.AUTHGUARD && !AUTHGUARD.isManualLogout()) {
+      AUTHGUARD.verifyBeforeSignOut(sb, recU => { me = recU; }, () => { me = null; boot(); });
+      return;
+    }
+    if (u && me && u.id !== me.id && window.AUTHGUARD && AUTHGUARD.checkCrossTabSwitch(u, () => { me = u; boot(); })) return;
+    if ((u && u.id) !== (me && me.id)) { me = u || null; boot(); }
+  });
   /* r201: su alcuni telefoni (app Android, WebView) getSession può restare appeso per sempre (blocco di sessione mai
      rilasciato): la pagina restava vuota, "Non sei collegato" e Accedi non portava a niente. Dopo 5 s si usa la sessione
      salvata sul dispositivo se ancora valida, altrimenti si mostra il modulo di accesso. */
@@ -274,6 +285,7 @@ async function boot() {
     $('chOut').onclick = () => sb.auth.signOut(); return;
   }
   if (window.SWR) window.SWR.set('prof:' + who, p);
+  if (window.AUTHGUARD && !(window.VIEWAS && window.VIEWAS.frame)) AUTHGUARD.lockIdentity(who, p.role);
   if (cached && cached.role === p.role && cached.pro_id === p.pro_id) { prof = Object.assign(window.DC.prof, p); for (const k in prof) if (!(k in p)) delete prof[k]; dispatchEvent(new Event('dc-prof')); }
   else { prof = p; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
   landDash(); // login appena completato dal form in Messaggi (o link di accesso): Dashboard, mai restare su Messaggi

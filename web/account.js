@@ -47,6 +47,7 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
     if (outBusy) return;
     if (!await ask('Uscire da questo account?', 'Al prossimo accesso potrai entrare con un altro account, cliente o professionista. I dati di salute salvati su questo dispositivo vengono cancellati.', 'Esci')) return;
     outBusy = true;
+    if (window.AUTHGUARD) AUTHGUARD.markManualLogout('account-out');
     const dc = window.DC;
     try { if (window.SAVE) await SAVE.flush(); } catch (e) {} // prima di uscire le bozze arrivano sul server
     try { window.__svKeep = window.SAVE ? Object.keys(localStorage).filter(k => SAVE.unsynced(k)) : []; } catch (e) {}

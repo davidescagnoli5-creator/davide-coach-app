@@ -167,10 +167,11 @@
   }
   const voter = x => { const m = myVotes[x.id] || 0; return `<div class="fbV" data-noic><button type="button" data-vote="1" data-id="${x.id}" class="${m === 1 ? 'on' : ''}" aria-label="Voto positivo" title="Mi serve (${x.up})">▲</button><b title="${x.up} positivi, ${x.down} negativi">${x.score}</b><button type="button" data-vote="-1" data-id="${x.id}" class="${m === -1 ? 'on dn' : ''}" aria-label="Voto negativo" title="Non mi serve (${x.down})">▼</button></div>`; };
 
-  /* ---------- allegati ---------- */
-  const media = L => (L || []).length ? `<div class="fbF">${L.map(f => { const u = urls[f.path]; if (!u) return `<span class="fbX">${esc(f.name || 'allegato')}</span>`; const t = f.type || '';
-    return t.startsWith('image/') ? `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(f.name || 'foto')}"></a>`
-      : t.startsWith('video/') ? `<video src="${esc(u)}" controls playsinline preload="metadata"></video>`
+  /* ---------- allegati (P0.B: errore esplicito + Riprova, mai riquadri bianchi) ---------- */
+  const media = L => (L || []).length ? `<div class="fbF">${L.map(f => { const u = urls[f.path]; if (!u) return `<span class="fbX" data-fb-merr="${esc(f.path || '')}">${esc(f.name || 'allegato')} · non caricato <button type="button" class="chip" data-fb-mretry="${esc(f.path || '')}" style="min-height:28px;padding:2px 8px">Riprova</button></span>`; const t = f.type || '';
+    const errH = `<span class="fbX" data-fb-merr="${esc(f.path || '')}">Allegato non caricabile (${esc(f.name || 'file')}) <button type="button" class="chip" data-fb-mretry="${esc(f.path || '')}" style="min-height:28px;padding:2px 8px">Riprova</button></span>`;
+    return t.startsWith('image/') ? `<a href="${esc(u)}" target="_blank" rel="noopener" data-fb-mwrap="${esc(f.path || '')}"><img src="${esc(u)}" alt="${esc(f.name || 'foto')}" onerror="this.parentElement.outerHTML='${errH.replace(/'/g, '&#39;')}'"></a>`
+      : t.startsWith('video/') ? `<video src="${esc(u)}" controls playsinline preload="metadata" data-fb-mwrap="${esc(f.path || '')}" onerror="this.outerHTML='${errH.replace(/'/g, '&#39;')}'"></video>`
       : t.startsWith('audio/') ? `<div class="fbAu"><small>${f.voice ? 'Nota vocale' : esc(f.name || 'audio')}${f.dur ? ' · ' + f.dur + ' s' : ''}</small><audio src="${esc(u)}" controls preload="metadata"></audio></div>`
       : `<a class="fbX" href="${esc(u)}" target="_blank" rel="noopener">${esc(f.name || 'file')}</a>`; }).join('')}</div>` : '';
   // compositore allegati: foto/video, nota vocale registrata, file audio
@@ -286,15 +287,22 @@
         ${top}<div class="fbBar"><button type="button" class="btn" data-new>Nuova richiesta</button><button type="button" class="chip${stV ? ' on' : ''}" data-stv>Risolte da verificare${nV ? ' (' + nV + ')' : ''}</button></div>${drawBoard()}`;
       drawList(); const on = box.querySelector('.fbK .on'); if (on && on.parentNode.scrollTo) on.parentNode.scrollTo({ left: on.offsetLeft - 20 }); return;
     }
-    const L = managementRows().filter(x => (!stV || x.status === 'verify') && (tab === 'all' || x.kind === tab) && (!admin || stF === 'all' || (stF === 'open' ? !['done', 'rejected'].includes(x.status) || unread(x) : x.status === stF)));
-    const cnt = k => managementRows().filter(x => (k === 'all' || x.kind === k) && (!admin || !['done', 'rejected'].includes(x.status))).length;
+    // P0.D: fonte unica conteggi Idee (Totali / Da gestire / Da verificare) e filtro stato sincronizzato
+    const allM = managementRows();
+    const isManage = x => ['new', 'planned', 'doing'].includes(x.status) || (!['done', 'rejected', 'verify'].includes(x.status));
+    const nTot = allM.length, nManage = allM.filter(isManage).length;
+    const matchSt = x => !admin || stF === 'all' ? true : stF === 'open' ? isManage(x) : x.status === stF;
+    const L = allM.filter(x => (!stV || x.status === 'verify') && (tab === 'all' || x.kind === tab) && matchSt(x));
+    const cnt = k => allM.filter(x => (k === 'all' || x.kind === k) && (!admin || matchSt(x))).length;
+    const stOpts = [['open', `Da gestire (${nManage})`], ['verify', `Risolta, da verificare (${nV})`], ['all', `Tutti gli stati (${nTot})`]]
+      .concat(ST.filter(s => s[0] !== 'verify').map(s => [s[0], `${s[1]} (${allM.filter(x => x.status === s[0]).length})`]));
     box.innerHTML = `<h1>Idee e segnalazioni</h1>${top}
-      <p class="sub">${admin ? 'Tutte le segnalazioni di clienti e coach. Apri una segnalazione per rispondere, chiedere chiarimenti o cambiare lo stato: chi ha scritto riceve una notifica.' : 'Le richieste che hai mandato tu. Qui vedi gli allegati e la conversazione privata con Davide: quella non la vede nessun altro.'}</p>
+      <p class="sub">${admin ? `Tutte le segnalazioni di clienti e coach (${nTot} totali · ${nManage} da gestire · ${nV} da verificare). Apri una segnalazione per rispondere o cambiare lo stato.` : 'Le richieste che hai mandato tu. Qui vedi gli allegati e la conversazione privata con Davide: quella non la vede nessun altro.'}</p>
       <div class="fbK">${[['all', 'Tutte']].concat(K).map(k => `<button type="button" data-k="${k[0]}" class="${tab === k[0] ? 'on' : ''}">${k[1]}${cnt(k[0]) ? ` <span>${cnt(k[0])}</span>` : ''}</button>`).join('')}</div>
       <div class="fbBar"><button type="button" class="btn" data-new>Nuova richiesta</button>
 <button type="button" class="chip${stV ? ' on' : ''}" data-stv>Risolte da verificare${nV ? ' (' + nV + ')' : ''}</button>
-        ${admin ? `<select id="fbSt" style="width:auto">${[['open', 'Da gestire'], ['all', 'Tutti gli stati']].concat(ST).map(s => `<option value="${s[0]}" ${stF === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select>` : ''}</div>
-      <div class="fbL">${L.map(card).join('') || `<p class="note">${admin ? 'Niente da gestire qui.' : 'Non hai ancora mandato niente in questa categoria.'}</p>`}</div>`;
+        ${admin ? `<select id="fbSt" aria-label="Stato segnalazioni" style="width:auto">${stOpts.map(s => `<option value="${s[0]}" ${stF === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select>` : ''}</div>
+      <div class="fbL">${L.map(card).join('') || `<p class="note">${admin ? 'Niente in questo filtro.' : 'Non hai ancora mandato niente in questa categoria.'}</p>`}</div>`;
     const on = box.querySelector('.fbK .on'); if (on && on.parentNode.scrollTo) on.parentNode.scrollTo({ left: on.offsetLeft - 20 });
   }
   const head = x => `<div class="fbH"><span class="fbT k-${x.kind}">${KL[x.kind]}</span><span class="fbS">${STL[x.status] || x.status}</span>${x.prio ? `<span class="fbP">priorità ${esc(x.prio)}</span>` : ''}<small>${fmt(x.created_at)}</small></div>`;
@@ -314,12 +322,14 @@
     const close = () => { o.remove(); draw(); };
     let P = null;
     const paint = () => {
-      const M = msgs[x.id] || []; if (M.length) localStorage.setItem('fbSeen:' + me.id + ':' + x.id, Date.parse(M[M.length - 1].created_at));
+      const Mraw = msgs[x.id] || [];
+      const M = [...new Map(Mraw.map(m => [m.id || (m.created_at + '|' + (m.body || '')), m])).values()];
+      if (M.length) localStorage.setItem('fbSeen:' + me.id + ':' + x.id, Date.parse(M[M.length - 1].created_at));
       if (window.NB) { NB.see([fbNewK(x), fbStK(x)], 'idee'); paintBadge(); }
       o.innerHTML = `<div class="bx"><div class="hd"><h2>${esc(KL[x.kind])}</h2><button type="button" class="x" data-x aria-label="Chiudi">×</button></div>
         ${head(x)}<b class="fbTi">${esc(x.title)}</b>${x.body ? `<p>${esc(x.body).replace(/\n/g, '<br>')}</p>` : ''}${media(x.files)}
         <small class="fbM">${admin ? `Da ${esc(x.name || 'utente')} (${x.role === 'pro' ? 'coach' : 'cliente'})` : ''}${x.page ? `${admin ? ' · ' : ''}sezione ${esc(x.page)}` : ''}${admin && x.device ? ' · ' + esc(x.device) : ''}</small>
-        ${mine && x.status === 'verify' ? vbox(x) : ''}${admin && x.status === 'verify' ? `<p class="note">In attesa che ${esc(x.name || 'chi l\'ha scritta')} verifichi${x.verify_at ? ' (richiesta il ' + fmt(x.verify_at) + ')' : ''}.</p>` : ''}${x.verified ? `<p class="note">${x.verified === 'ok' ? '✓ Verificata: funziona' : '✗ Riaperta: non funzionava ancora'}${x.verified_at ? ' · ' + fmt(x.verified_at) : ''}</p>` : ''}
+        ${mine && x.status === 'verify' ? vbox(x) : ''}${admin && x.status === 'verify' ? `<p class="note"><b>Checklist chiusura:</b> in attesa che ${esc(x.name || 'chi l\'ha scritta')} confermi in app${x.verify_at ? ' (richiesta il ' + fmt(x.verify_at) + ')' : ''}. Non chiudere in «Fatta» senza conferma o evidenza.</p>` : ''}${x.verified ? `<p class="note">${x.verified === 'ok' ? '✓ Verificata: funziona' : '✗ Riaperta: non funzionava ancora'}${x.verified_at ? ' · ' + fmt(x.verified_at) : ''}</p>` : ''}
         ${x.reply ? `<div class="fbR"><small>Risposta di Davide${x.replied_at ? ' · ' + fmt(x.replied_at) : ''}</small>${esc(x.reply).replace(/\n/g, '<br>')}</div>` : ''}
         ${admin ? `<div class="fbA"><label>Stato</label><select data-st>${ST.map(s => `<option value="${s[0]}" ${x.status === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select>
           <button type="button" class="chip" data-share>${x.shared ? 'Togli dalla bacheca' : 'Pubblica in bacheca (anonima)'}</button></div>` : ''}
@@ -459,10 +469,22 @@
     const pb = e.target.closest('[data-pub]'); if (pb) return boardDetail(pb.dataset.pub);
     const k = e.target.closest('[data-k]'); if (k) { tab = k.dataset.k; localStorage.setItem('fbTab', tab); return draw(); }
     if (e.target.closest('[data-new]')) return form();
-    if (e.target.closest('[data-stv]')) { stV = !stV; return draw(); }
+    if (e.target.closest('[data-stv]')) { stV = !stV; if (admin) stF = stV ? 'verify' : 'open'; return draw(); }
     const c = e.target.closest('[data-open]'); if (c) return detail(c.dataset.open);
   });
-  box.addEventListener('change', e => { if (e.target.id === 'fbSt') { stF = e.target.value; draw(); } if (e.target.id === 'fbArea') { area = e.target.value; draw(); } });
+  box.addEventListener('change', e => { if (e.target.id === 'fbSt') { stF = e.target.value; stV = (stF === 'verify'); draw(); } if (e.target.id === 'fbArea') { area = e.target.value; draw(); } });
+  document.addEventListener('click', async e => {
+    const rb = e.target.closest('[data-fb-mretry]'); if (!rb) return;
+    const p = rb.dataset.fbMretry; if (!p) return;
+    rb.disabled = true; rb.textContent = 'Riprovo…';
+    delete urls[p];
+    try {
+      const { sb } = dc();
+      const r = await sb.storage.from('feedback').createSignedUrl(p, 3600);
+      if (r && r.data && r.data.signedUrl) { urls[p] = r.data.signedUrl; toast('Allegato ricaricato: riapri o aggiorna la vista'); rb.parentElement.innerHTML = `<a class="fbX" href="${esc(urls[p])}" target="_blank" rel="noopener">Apri allegato</a>`; }
+      else { rb.disabled = false; rb.textContent = 'Riprova'; toast('Allegato non disponibile sullo storage'); }
+    } catch (err) { rb.disabled = false; rb.textContent = 'Riprova'; toast('Errore caricamento allegato'); }
+  });
   box.addEventListener('input', e => { if (e.target.id === 'fbQ') { q = e.target.value; drawList(); } });
 
   const st = document.createElement('style');

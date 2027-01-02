@@ -32,7 +32,7 @@ assert.ok(fc.includes('c._low') && fc.includes('requestAnimationFrame(paint)') &
 // popup ruoli + build
 assert.ok(nw.includes("id:'r319cs'") && nw.includes('proBoth:1'), 'news r319cs proBoth');
 assert.ok(nw.includes("{a:'pro',t:'Ricerca clienti fluida") && nw.includes("{a:'client',t:'Ricerca più fluida"), 'news: punti pro/client separati');
-assert.ok(sw.includes('20270102r377no') && ver.includes('20270102r377no'), 'build r337lk sw+app-version');
+assert.ok(sw.includes('20270102r378sx') && ver.includes('20270102r378sx'), 'build r337lk sw+app-version');
 ['findall.js?v=20261225r325fx', 'navsearch.js?v=20261231r373fd', 'fchat.js?v=20261225r330rn', 'news.js?v=20261231r373fd'].forEach(s => assert.ok(ix.includes(s), 'index cache ' + s));
 assert.ok(gt.split(/\s+/).includes('ricerca-fluida'), 'guard registrato');
 assert.ok(pm.includes("k: 'roadmap'") && pm.includes("url: '#mappa'") && pm.includes('Apri la Roadmap (Percorso 3D)'), 'planmsg: tipo roadmap link #mappa 3D');

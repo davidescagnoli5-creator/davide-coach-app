@@ -16,7 +16,7 @@
     [/null value in column|not-null constraint|violates check constraint/i, 'manca un dato obbligatorio o un valore non è valido'],
     [/invalid input syntax|invalid input value|out of range/i, 'un valore inserito non è valido'],
     [/column .* does not exist|relation .* does not exist|could not find the .* (column|table|function)|schema cache|function .* does not exist/i, 'manca un aggiornamento del database per questa funzione'],
-    [/timeout|timed out|canceling statement/i, 'il server ci ha messo troppo, riprova'],
+    [/timeout|timed out|canceling statement|aborterror|signal is aborted|the user aborted a request/i, 'operazione interrotta per rete lenta, riprova'],
     [/rate limit|too many requests|(status|code|error)\s*:?\s*429/i, 'troppe richieste di fila: aspetta un momento e riprova'],
     [/internal server error|(status|code|error)\s*:?\s*50[0-4]|bad gateway|service unavailable/i, 'il server non risponde in questo momento, riprova tra poco'],
     [/invalid key|invalid path|invalid object name/i, 'il nome del file contiene caratteri non validi: rinominalo e riprova'],
