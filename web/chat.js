@@ -230,7 +230,7 @@ async function init() {
   sb = window.supabase.createClient(CFG.url, CFG.key, { auth: Object.assign({ persistSession: true, autoRefreshToken: true, detectSessionInUrl: !VA }, VA ? { storageKey: 'dc-viewas-auth' } : {}) });
   // Esci chiude solo questo dispositivo: con lo scope predefinito (global) uscire dal telefono revocava anche
   // la sessione del tablet, che restava aperta a vista ma ogni chiamata al server falliva (session_not_found).
-  { const so = sb.auth.signOut.bind(sb.auth); sb.auth.signOut = (o) => so(Object.assign({ scope: 'local' }, o || {})); }
+  { const so = sb.auth.signOut.bind(sb.auth); sb.auth.signOut = (o) => { if (window.AUTHGUARD) AUTHGUARD.markManualLogout('sb-signout'); return so(Object.assign({ scope: 'local' }, o || {})); }; }
   // «Vedi come il cliente» (viewas.js): dentro il riquadro si entra con la sessione in sola lettura del cliente
   if (window.VIEWAS && window.VIEWAS.frame) {
     if (window.VIEWAS.expired) { root.innerHTML = '<div class="c"><h2>Vista scaduta</h2><p>Chiudi questa vista e riaprila dalla scheda del cliente.</p></div>'; return; }
@@ -238,7 +238,18 @@ async function init() {
   }
   if (window.VIDSHRINK && VIDSHRINK.wrap) VIDSHRINK.wrap(sb); // ogni video si comprime prima di partire, da qualunque sezione (vidshrink.js)
   if (window.SIGCACHE) window.SIGCACHE(sb); // indirizzi firmati delle foto riusati finché valgono (swr.js)
-  sb.auth.onAuthStateChange((ev, s) => { const u = s && s.user; if ((u && u.id) !== (me && me.id)) { me = u || null; boot(); } });
+  sb.auth.onAuthStateChange((ev, s) => {
+    const u = s && s.user;
+    if (window.AUTHGUARD) AUTHGUARD.log('auth-event:' + ev, { hasUser: !!u });
+    if (VA) { if ((u && u.id) !== (me && me.id)) { me = u || null; boot(); } return; }
+    // P0.A: mai logout spontaneo su errori transitori di rete/refresh; mai cambio ruolo silenzioso da altra scheda
+    if (!u && me && window.AUTHGUARD && !AUTHGUARD.isManualLogout()) {
+      AUTHGUARD.verifyBeforeSignOut(sb, recU => { me = recU; }, () => { me = null; boot(); });
+      return;
+    }
+    if (u && me && u.id !== me.id && window.AUTHGUARD && AUTHGUARD.checkCrossTabSwitch(u, () => { me = u; boot(); })) return;
+    if ((u && u.id) !== (me && me.id)) { me = u || null; boot(); }
+  });
   /* r201: su alcuni telefoni (app Android, WebView) getSession può restare appeso per sempre (blocco di sessione mai
      rilasciato): la pagina restava vuota, "Non sei collegato" e Accedi non portava a niente. Dopo 5 s si usa la sessione
      salvata sul dispositivo se ancora valida, altrimenti si mostra il modulo di accesso. */
@@ -274,6 +285,7 @@ async function boot() {
     $('chOut').onclick = () => sb.auth.signOut(); return;
   }
   if (window.SWR) window.SWR.set('prof:' + who, p);
+  if (window.AUTHGUARD && !(window.VIEWAS && window.VIEWAS.frame)) AUTHGUARD.lockIdentity(who, p.role);
   if (cached && cached.role === p.role && cached.pro_id === p.pro_id) { prof = Object.assign(window.DC.prof, p); for (const k in prof) if (!(k in p)) delete prof[k]; dispatchEvent(new Event('dc-prof')); }
   else { prof = p; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
   landDash(); // login appena completato dal form in Messaggi (o link di accesso): Dashboard, mai restare su Messaggi
@@ -622,7 +634,7 @@ function subscribe() {
   }).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `${col}=eq.${me.id}` }, ({ new: m }) => {
     let lc = false; peers.forEach(p => { if (p.last && String(p.last.id) === String(m.id)) { lc = lc || p.last.read_at !== m.read_at || p.last.delivered_at !== m.delivered_at || p.last.transcript !== m.transcript; Object.assign(p.last, m); } });
     const x = msgById(m.id); if (!x) { if (lc && $('chLi')) refreshList(); return; }
-    const changed = lc || x.transcript !== m.transcript || x.read_at !== m.read_at || x.delivered_at !== m.delivered_at; Object.assign(x, m); if (changed) render(true);
+    const changed = lc || x.body !== m.body || x.transcript !== m.transcript || x.read_at !== m.read_at || x.delivered_at !== m.delivered_at; Object.assign(x, m); if (changed) render(true);
   }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'com_posts' }, ({ old: o }) => { if (o && o.id) gDrop(o.id); // eliminato da un altro: sparisce anche qui
   }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, ({ old: o }) => {
     if (o && o.id && msgById(o.id)) dropMsg(o.id);
@@ -705,7 +717,8 @@ function msgsHtml() {
     lastK = out ? '' : k;
     const txOpen = OPEN[m.id] != null ? OPEN[m.id] : (m.sender !== m.client_id); // il testo di accompagnamento dei vocali del coach si vede subito
     const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${barW(m)}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? durOf(m) - PLAY.pos : m.duration)}</span><button type="button" class="ch-stop" data-stop="${m.id}" aria-label="Ferma l'ascolto" title="Ferma" ${PLAY.id === m.id && (PLAY.on || PLAY.pos) ? '' : 'hidden'}>${IC.stop}</button><button type="button" class="ch-sp" data-speed="1">${String(SPEED).replace('.', ',')}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : (window.MSGLINK && MSGLINK.quote ? MSGLINK.quote(m) : '') + bmd(m.body) + (window.MSGLINK ? MSGLINK.html(m) : ''); // r223: tasto «Apri» su ciò che il messaggio annuncia (msglink.js)
-    h += `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out ? tickHtml(m) : ''}${canDelMsg(m) ? `<button type="button" class="ch-del" data-del="${m.id}" aria-label="${out ? 'Elimina questo messaggio' : 'Elimina per tutti il messaggio del cliente'}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
+    const canEdit = out && !m.pending && (!m.kind || m.kind === 'text');
+    h += `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out ? tickHtml(m) : ''}${canEdit ? `<button type="button" class="ch-del" data-edit="${m.id}" aria-label="Modifica questo messaggio">modifica</button>` : ''}${canDelMsg(m) ? `<button type="button" class="ch-del" data-del="${m.id}" aria-label="${out ? 'Elimina questo messaggio' : 'Elimina per tutti il messaggio del cliente'}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
   return h + going + note;
 }
 
@@ -718,7 +731,7 @@ async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCu
  // r215: dentro #chat, non al posto della sezione (prima #chat spariva e la lista non tornava più)
  box.innerHTML=`<div class="ch-wrap th" id="chW"><div class="ch-list" id="chL">${listHtml()}</div><div class="ch-th"><div class="ch-hd gHd"><button type="button" class="ch-back" id="gBk" aria-label="Indietro">‹</button><span class="ch-av">👥</span><span class="gNm"><b>${esc(g.name)}</b><small>Gruppo · stessa conversazione della Community</small></span><a class="chip" href="#community" title="Apri la Community">Community</a></div>
  <div class="ch-ms" id="gMs" data-k="${esc(g.key)}">${(()=>{const pins=gMsgs.filter(m=>m.pinned&&(!m.pin_until||new Date(m.pin_until)>new Date()));const seen=JSON.parse(localStorage.getItem('dcPinSeen:'+me.id)||'{}');const show=pins.filter(m=>!seen[m.id]);return show.length?`<div class="c" data-pin-banner style="margin:8px"><b>📌 Messaggi fissati</b>${show.map(m=>`<div>${esc(m.author_name||'')}: ${esc((m.body||'').slice(0,160))} <button type="button" class="chip" data-pin-seen="${m.id}">Visto</button></div>`).join('')}</div>`:'';})()}${gMsgs.map(m=>{const out=m.author===me.id;const med=m.media_path?(/^video\//.test(m.media_type||'')?`<video controls playsinline preload="metadata" data-gm="${esc(m.media_path)}" style="max-width:240px;border-radius:10px;display:block"></video>`: /^audio\//.test(m.media_type||'')?`<audio controls preload="metadata" data-gm="${esc(m.media_path)}" style="width:230px;display:block"></audio>`:`<img alt="" data-gm="${esc(m.media_path)}" style="max-width:240px;border-radius:10px;display:block">`):'';
- return `<div class="ch-m ${out?'out':'in'}" data-gmsg="${m.id}">${out?'':`<b style="display:block;font-size:12.5px">${esc(m.author_name||'')}</b>`}${m.pinned?'📌 ':''}${med}${m.body?(window.MENTION?MENTION.html(bmd(m.body),m.mentions):bmd(m.body)):''}<div>${['❤️','👍','😂','👏','🔥'].map(e=>{const n=gReacts.filter(r=>r.post_id===m.id&&r.emoji===e).length,mine=gReacts.some(r=>r.post_id===m.id&&r.emoji===e&&r.user_id===me.id);return `<button type="button" data-greact="${m.id}|${e}" aria-pressed="${mine}" style="border:0;background:${mine?'rgba(0,120,255,.18)':'transparent'};border-radius:99px;cursor:pointer;padding:2px 6px">${e}${n?' '+n:''}</button>`;}).join('')}${prof.role==='pro'?`<button type="button" data-gpin="${m.id}" title="${m.pinned?'Togli fissaggio':'Fissa messaggio'}" style="border:0;background:transparent;cursor:pointer">📌</button>`:''}</div>${window.MSGINFO?MSGINFO.btn(m):''}<small>${whenTxt(m.created_at)} ${tm(m.created_at)}${gCanDel(m)?`<button type="button" class="ch-del g" data-gdel="${m.id}" aria-label="Elimina ${/^audio\//.test(m.media_type||'')?'il vocale':'il messaggio'}${m.author===me.id?'':' di '+esc(m.author_name||'un membro')}">elimina</button>`:''}</small></div>`;}).join('')+camBub('g:'+g.key)||'<div class="ch-empty">Nessun messaggio nel gruppo ancora.</div>'}</div>
+ return `<div class="ch-m ${out?'out':'in'}" data-gmsg="${m.id}">${out?'':`<b style="display:block;font-size:12.5px">${esc(m.author_name||'')}</b>`}${m.pinned?'📌 ':''}${med}${m.body?(window.MENTION?MENTION.html(bmd(m.body),m.mentions):bmd(m.body)):''}<div>${['❤️','👍','😂','👏','🔥'].map(e=>{const n=gReacts.filter(r=>r.post_id===m.id&&r.emoji===e).length,mine=gReacts.some(r=>r.post_id===m.id&&r.emoji===e&&r.user_id===me.id);return `<button type="button" data-greact="${m.id}|${e}" aria-pressed="${mine}" style="border:0;background:${mine?'rgba(0,120,255,.18)':'transparent'};border-radius:99px;cursor:pointer;padding:2px 6px">${e}${n?' '+n:''}</button>`;}).join('')}${prof.role==='pro'?`<button type="button" data-gpin="${m.id}" title="${m.pinned?'Togli fissaggio':'Fissa messaggio'}" style="border:0;background:transparent;cursor:pointer">📌</button>`:''}</div>${window.MSGINFO?MSGINFO.btn(m):''}<small>${whenTxt(m.created_at)} ${tm(m.created_at)}${out&&m.body?`<button type="button" class="ch-del g" data-gedit="${m.id}" aria-label="Modifica questo messaggio">modifica</button>`:''}${gCanDel(m)?`<button type="button" class="ch-del g" data-gdel="${m.id}" aria-label="Elimina ${/^audio\//.test(m.media_type||'')?'il vocale':'il messaggio'}${m.author===me.id?'':' di '+esc(m.author_name||'un membro')}">elimina</button>`:''}</small></div>`;}).join('')+camBub('g:'+g.key)||'<div class="ch-empty">Nessun messaggio nel gruppo ancora.</div>'}</div>
  <form class="ch-in gIn" id="gS"><textarea id="gT" rows="1" placeholder="Scrivi al gruppo" aria-label="Messaggio al gruppo"></textarea><button type="button" class="ch-mic" id="gMic" aria-label="Registra un vocale">🎤</button><button type="button" class="ch-mic" id="gCam" data-noelcolor aria-label="Registra un video" title="Registra un video con la fotocamera e invialo">${window.VIDCAM ? VIDCAM.ICON : '🎥'}</button><button type="button" class="ch-mic" id="gClip" aria-label="Allega foto, video o audio">📎</button><input type="file" id="gF" accept="image/*,video/*,audio/*" hidden><button class="btn" id="gSend" aria-label="Invia al gruppo">Invia</button></form>
  <div class="ch-in" id="gR" hidden><div class="ch-rec"><i></i><span id="gRt">0:00</span><span class="note" style="font-weight:500">Sto registrando…</span></div><button type="button" class="chip" id="gRx">Annulla</button><button type="button" class="btn" id="gRs">Invia</button></div></div></div>`;
  const ms=$('gMs'); if(vk)vk(ms); if(txt0)$('gT').value=txt0; if(foc0)$('gT').focus({preventScroll:true}); if(ms)ms.scrollTop=vk&&vk.playing?top0:1e9; if(ms&&!(vk&&vk.playing))[150,600].forEach(t=>setTimeout(()=>{if(ms.isConnected&&ms.scrollHeight-ms.scrollTop-ms.clientHeight<60)ms.scrollTop=1e9;},t)); // copia, info e reazioni si aggiungono dopo: l'ultimo messaggio resta intero
@@ -759,6 +772,7 @@ async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCu
   const r=had?await sb.from('com_reactions').delete().eq('post_id',+pid).eq('user_id',me.id).eq('emoji',e):await sb.from('com_reactions').insert({post_id:+pid,user_id:me.id,emoji:e});
   if(r.error)return chToast(r.error.message); gReacts=had?gReacts.filter(r=>!(r.post_id===+pid&&r.emoji===e&&r.user_id===me.id)):gReacts.concat({post_id:+pid,user_id:me.id,emoji:e});renderGroup();});
  box.querySelectorAll('[data-gdel]').forEach(b=>b.onclick=()=>gDel(b.dataset.gdel));
+ box.querySelectorAll('[data-gedit]').forEach(b=>b.onclick=()=>gEdit(b.dataset.gedit));
  box.querySelectorAll('[data-gpin]').forEach(b=>b.onclick=async()=>{const m=gMsgs.find(x=>x.id===+b.dataset.gpin);if(!m)return;
   if(m.pinned){const r=await sb.from('com_posts').update({pinned:false}).eq('id',m.id);if(r.error)return chToast(r.error.message);m.pinned=false;renderGroup();return;}
   const dur=prompt('Fissa per quante ore? 24 = 1 giorno, 72 = 3 giorni, 168 = 1 settimana, 0 = sempre','72');if(dur===null)return;
@@ -1028,7 +1042,7 @@ async function playMsg(id, at) {
 }
 async function msClick(e) {
   if (e.target.closest('[data-thretry]')) { const id = cur; thErr = null; render(true); loadMsgs().then(() => { if (cur === id) render(true); }); return; }
-  const b = e.target.closest('[data-play],[data-stop],[data-seek],[data-speed],[data-tx],[data-del],[data-unr]'); if (!b) return;
+  const b = e.target.closest('[data-play],[data-stop],[data-seek],[data-speed],[data-tx],[data-del],[data-edit],[data-unr]'); if (!b) return;
   if (b.dataset.stop) { PLAY.a.pause(); try { PLAY.a.currentTime = 0; } catch (x) {} PLAY.pos = 0; PLAY.on = false; paintPlayer(); return; }
   if (b.dataset.unr) { if (msgById(b.dataset.unr) && msgById(b.dataset.unr).read_at) markUnread(b.dataset.unr); return; }
   if (b.dataset.play) return playMsg(b.dataset.play);
@@ -1036,6 +1050,7 @@ async function msClick(e) {
   if (b.dataset.speed) { SPEED = SPEEDS[(SPEEDS.indexOf(SPEED) + 1) % SPEEDS.length]; try { localStorage.setItem('chSpeed', SPEED); } catch (x) {} PLAY.a.playbackRate = SPEED; root.querySelectorAll('.ch-sp').forEach(x => x.textContent = String(SPEED).replace('.', ',') + 'x'); return; }
   if (b.dataset.tx) { const m = msgById(b.dataset.tx); if (!m) return; if (m.transcript) { OPEN[m.id] = !(OPEN[m.id] != null ? OPEN[m.id] : (m.sender !== m.client_id)); return render(true); } OPEN[m.id] = true; await transcribe(m); return; }
   if (b.dataset.del) return delMsg(b.dataset.del);
+  if (b.dataset.edit) return editMsg(b.dataset.edit);
 }
 async function transcribe(m) {
   if (TXW[m.id] || m.transcript) return m.transcript;
@@ -1053,6 +1068,48 @@ async function transcribe(m) {
     m.transcript = j.text;
   } catch (e) { const t = $('toast'); if (t) { t.textContent = 'Trascrizione non riuscita: ' + e.message; t.hidden = false; setTimeout(() => t.hidden = true, 5000); } }
   TXW[m.id] = false; render(true); return m.transcript;
+}
+function chEditDialog(initial) {
+  return new Promise(res => {
+    const o = document.createElement('div'); o.className = 'plO'; o.setAttribute('data-keep-open', '');
+    o.innerHTML = `<div class="plB"><h2>Modifica messaggio</h2><textarea id="chEdTx" rows="4" style="width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:12px;border:1.5px solid var(--line)">${esc(initial || '')}</textarea><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:10px"><button type="button" class="btn ghost" data-ed="no">Annulla</button><button type="button" class="btn" data-ed="ok">Salva modifica</button></div></div>`;
+    document.body.appendChild(o);
+    const tx = o.querySelector('#chEdTx'); if (tx) { tx.focus(); tx.setSelectionRange(tx.value.length, tx.value.length); }
+    o.addEventListener('click', e => {
+      if (e.target === o) { o.remove(); return res(null); }
+      const b = e.target.closest('[data-ed]'); if (!b) return;
+      const val = tx ? tx.value.trim() : '';
+      o.remove();
+      res(b.dataset.ed === 'ok' ? val : null);
+    });
+  });
+}
+async function editMsg(id) {
+  const m = msgById(id); if (!m || m.sender !== me.id || m.pending || (m.kind && m.kind !== 'text')) return;
+  const next = await chEditDialog(m.body || '');
+  if (!next || next === String(m.body || '').trim()) return;
+  const r = await sb.from('messages').update({ body: next }).eq('id', m.id).eq('sender', me.id).select('id,body');
+  if (r.error || (Array.isArray(r.data) && !r.data.length)) {
+    return chToast('Messaggio non modificato: ' + (r.error ? r.error.message : 'manca il permesso sul database (applica SQL step 81).'));
+  }
+  m.body = next;
+  peers.forEach(p => { if (p.last && String(p.last.id) === String(m.id)) p.last.body = next; });
+  if (cur) thSave(cur, msgs);
+  render(true);
+  chToast('Messaggio modificato');
+}
+async function gEdit(id) {
+  const m = gMsgs.find(x => x.id === +id); if (!m || m.author !== me.id || !m.body) return;
+  const next = await chEditDialog(m.body || '');
+  if (!next || next === String(m.body || '').trim()) return;
+  const r = await sb.from('com_posts').update({ body: next }).eq('id', m.id).eq('author', me.id).select('id,body');
+  if (r.error || (Array.isArray(r.data) && !r.data.length)) {
+    return chToast('Messaggio non modificato: ' + (r.error ? r.error.message : 'manca il permesso sul database (applica SQL step 81).'));
+  }
+  m.body = next;
+  const g = GROUPS.find(x => x.last && x.last.id === m.id); if (g) g.last.body = next;
+  renderGroup();
+  chToast('Messaggio modificato');
 }
 /* r377 (punto 8): in chat diretta il coach può eliminare per tutti anche i messaggi dei propri clienti;
    il cliente può eliminare solo i propri messaggi, mai quelli del coach o di altri. */

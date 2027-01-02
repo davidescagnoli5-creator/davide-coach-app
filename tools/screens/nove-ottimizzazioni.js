@@ -140,12 +140,12 @@ const mkExtra = () => () => ({
     });
     ok(await load0.inputValue() === '72,5' && await reps0.inputValue() === '10',
       T + 'P1: incolla "72,5 kg" e "10 rip" pulisce e salva nei campi', [await load0.inputValue(), await reps0.inputValue()]);
-    await p.locator('.tr-ex[data-k="0"] [data-cp-set="0"]').click();
-    await p.locator('.tr-ex[data-k="0"] [data-ps-set="0"]').click();
+    await p.locator('.tr-ex[data-k="0"] [data-cp1="0|0|load"]').click();
+    await p.locator('.tr-ex[data-k="0"] [data-cp1="0|0|reps"]').click();
     const load1 = p.locator('.tr-ex[data-k="0"] input[data-i="0"][data-j="1"][data-f="load"]');
     const reps1 = p.locator('.tr-ex[data-k="0"] input[data-i="0"][data-j="1"][data-f="reps"]');
     ok(await load1.inputValue() === '72,5' && await reps1.inputValue() === '10',
-      T + 'P1: Copia/Incolla serie compila subito la serie successiva', [await load1.inputValue(), await reps1.inputValue()]);
+      T + 'P1: icona Copia/Incolla laterale al numero compila subito la serie successiva con 1 click', [await load1.inputValue(), await reps1.inputValue()]);
 
     // Punto 7: apro finestrella video+descrizione e la chiudo → i valori inseriti NON si perdono
     await p.locator('.tr-ex[data-k="0"] [data-vidpop="0"]').click();
