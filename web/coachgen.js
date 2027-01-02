@@ -30,7 +30,11 @@
   function bubble(role, html, text, cls) {
     const d = document.createElement('div'); d.className = 'm ' + (role === 'user' ? 'u' : 'a') + (cls ? ' ' + cls : '');
     if (role !== 'user') { const w = document.createElement('span'); w.className = 'who'; w.textContent = 'Genera piani con AI'; d.appendChild(w); }
-    const s = document.createElement('span'); s.textContent = text || ''; d.appendChild(s);
+    const s = document.createElement('span');
+    const cleanT = String(text || '').replace(/\\n/g, '\n');
+    if (window.LINKIFY) s.innerHTML = window.LINKIFY(cleanT).replace(/\*\*(?=\S)([^*\n<>]+?)\*\*/g, '<b>$1</b>');
+    else s.textContent = cleanT;
+    d.appendChild(s);
     if (html) { const c = document.createElement('div'); c.innerHTML = html; d.appendChild(c); }
     msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight; return d;
   }

@@ -60,28 +60,32 @@
     if (!document.documentElement.dataset.theme) delete document.documentElement.dataset.theme;
     const same = B === DEF.blu && K === DEF.blk && I === DEF.ice && W === DEF.bg;
     const D = `color-mix(in srgb,${K} 88%,black)`; // sfondo scuro
-    // colori dei testi: entrano solo se il coach li ha scelti; senza scelte restano quelli originali
+    // colori dei testi: entrano solo se il coach li ha scelti; senza scelte restano quelli originali.
+    // r380: in tema scuro, se un colore personalizzato ha contrasto WCAG < 4.5 su sfondo scuro, usa automaticamente
+    // una variante leggibile (light-dark) senza mai cancellare la scelta salvata per il tema chiaro.
+    const lum = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0); };
+    const ctr = (x, y) => { const a = lum(x), b = lum(y); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); };
+    const best = bg => ctr('#ffffff', bg) >= ctr('#0b0d12', bg) ? '#ffffff' : '#0b0d12';
+    const DARK_BG = '#0c0f15';
+    const ld = (col, darkFb) => `light-dark(${col},${ctr(col, DARK_BG) >= 4.5 ? col : darkFb})`;
     const tx = k => hex(t[k]);
     let txCss = '';
     if (tx('txBody') || tx('txMut') || tx('txAcc') || tx('txHead') || tx('txGreet') || tx('txHero') || tx('txOnacc') || tx('txErr') || tx('txOk') || tx('txWarn')) {
       const v = [];
-      if (tx('txBody')) v.push(`--ink:${tx('txBody')};--tx-body:${tx('txBody')}`);
-      if (tx('txMut')) v.push(`--mut:${tx('txMut')};--tx-mut:${tx('txMut')}`);
-      if (tx('txAcc')) v.push(`--blu2:${tx('txAcc')}`);
-      if (tx('txHead')) v.push(`--tx-head:${tx('txHead')}`);
-      if (tx('txGreet')) v.push(`--tx-greet:${tx('txGreet')}`);
-      if (tx('txHero')) v.push(`--tx-hero:${tx('txHero')}`);
+      if (tx('txBody')) { const c = ld(tx('txBody'), '#eef3fa'); v.push(`--ink:${c};--tx-body:${c}`); }
+      if (tx('txMut')) { const c = ld(tx('txMut'), '#b8c7dc'); v.push(`--mut:${c};--tx-mut:${c}`); }
+      if (tx('txAcc')) { const c = ld(tx('txAcc'), '#7ab3ff'); v.push(`--blu2:${c}`); }
+      if (tx('txHead')) v.push(`--tx-head:${ld(tx('txHead'), '#eef3fa')}`);
+      if (tx('txGreet')) v.push(`--tx-greet:${ld(tx('txGreet'), '#eef3fa')}`);
+      if (tx('txHero')) v.push(`--tx-hero:${ld(tx('txHero'), '#b8c7dc')}`);
       if (tx('txOnacc')) v.push(`--tx-onacc:${tx('txOnacc')}`);
-      if (tx('txErr')) v.push(`--tx-err:${tx('txErr')}`);
-      if (tx('txOk')) v.push(`--tx-ok:${tx('txOk')}`);
-      if (tx('txWarn')) v.push(`--tx-warn:${tx('txWarn')}`);
-      txCss = `:root{${v.join(';')}}` + (tx('txAcc') ? `.lnk,.btn.ghost{color:${tx('txAcc')}}` : '');
+      if (tx('txErr')) v.push(`--tx-err:${ld(tx('txErr'), '#ffb4b4')}`);
+      if (tx('txOk')) v.push(`--tx-ok:${ld(tx('txOk'), '#9be6b2')}`);
+      if (tx('txWarn')) v.push(`--tx-warn:${ld(tx('txWarn'), '#f3c46b')}`);
+      txCss = `:root{${v.join(';')}}` + (tx('txAcc') ? `.lnk,.btn.ghost{color:${ld(tx('txAcc'), '#7ab3ff')}}` : '');
     }
     // barra di navigazione sempre leggibile (segnalazione #14): se il testo scelto per pulsanti e menu si confonde con lo sfondo
     // della barra (es. nero su nero o su blu scuro), sulla barra si usa bianco o nero, quello che si legge meglio. Le scelte restano salvate.
-    const lum = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0); };
-    const ctr = (x, y) => { const a = lum(x), b = lum(y); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); };
-    const best = bg => ctr('#ffffff', bg) >= ctr('#0b0d12', bg) ? '#ffffff' : '#0b0d12';
     const on = tx('txOnacc'); let navCss = '';
     if (on && ctr(on, K) < 3) navCss += `.tabs a:not(.on),nav.side a:not(.on){color:${best(K)}!important}`;
     if (on && ctr(on, B) < 3) navCss += `.tabs a.on,nav.side a.on{color:${best(B)}!important}`;

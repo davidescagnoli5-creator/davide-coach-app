@@ -212,8 +212,10 @@
     el.style.cursor = 'pointer';
     el.setAttribute('title', 'Tocca per la spiegazione');
     const lab = el.querySelector('span,small,b') || el;
+    // r380 (Federica 17:20): sostituisce eventuale cerchietto .stInfo di stats.js con l'unica icona cliccabile .miI
+    el.querySelectorAll('.stInfo').forEach(x => x.remove());
     if (lab && !lab.querySelector('.miI') && !el.querySelector('.miI') && !String(lab.textContent || '').includes('ⓘ')) {
-      const s = document.createElement('span'); s.className = 'miI'; s.textContent = ' ⓘ'; s.style.opacity = '.55'; lab.appendChild(s);
+      const s = document.createElement('span'); s.className = 'miI'; s.textContent = ' ⓘ'; s.style.opacity = '.65'; lab.appendChild(s);
     }
   }
   function scan() {
